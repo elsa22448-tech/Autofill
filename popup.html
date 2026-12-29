@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Extranjería Auto Select</title>
+  <title>Tayyab · Extranjería Auto Select</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header>
-    <div class="logo">EX</div>
+    <div class="logo">T</div>
     <div>
-      <h1>Extranjería Auto Select</h1>
-      <p>Bulk Paste · Provincia › Trámite › NIE/Name</p>
+      <h1>Tayyab · Extranjería Auto Select</h1>
+      <p>Bulk Paste · Office Auto-Select · Phone &amp; Email</p>
     </div>
   </header>
   <main>
@@ -24,6 +24,23 @@
         <div class="actions">
           <button id="bulkImport" type="button" class="success">Split &amp; Save All</button>
         </div>
+      </div>
+    </section>
+
+    <section class="settings-card">
+      <div class="section-title">Office · Phone &amp; Email</div>
+      <label for="globalOffices">Preferred offices (after Solicitar Cita)
+        <textarea id="globalOffices" rows="2" placeholder="rambla, igualada, vilafranca, vilanova, cualquier"></textarea>
+      </label>
+      <p class="hint" style="margin:4px 0 6px;padding:6px 8px">Add preferred office names in priority order. Add <b>cualquier</b> at the end to pick any available office if none match. Without <b>cualquier</b>, it waits.</p>
+      <label class="check-row"><input id="autoNextOffice" type="checkbox" checked> Auto-click <b>Siguiente</b> once after office matches</label>
+      <label for="contactListInput">Phone &amp; Email List (1 field — auto-splits &amp; saves on paste)
+        <textarea id="contactListInput" class="bulk-textarea" style="min-height:72px" placeholder="612345678, ali@gmail.com&#10;699887766, second@yahoo.com"></textarea>
+      </label>
+      <div id="contactCounts" class="val-hint ok"></div>
+      <div id="contactChips" class="chip-list"></div>
+      <div class="actions">
+        <button id="saveSettings" type="button" class="secondary-blue">Save Office, Phone &amp; Email</button>
       </div>
     </section>
 
@@ -49,8 +66,8 @@
     <label for="provincias">Preferred provincias
       <textarea id="provincias" placeholder="BARCELONA&#10;ALICANTE&#10;MADRID"></textarea>
     </label>
-    <label for="offices">Preferred offices
-      <textarea id="offices" placeholder="CUALQUIER OFICINA&#10;CNP BARCELONA"></textarea>
+    <label for="offices">Profile preferred offices (optional override)
+      <textarea id="offices" placeholder="rambla, igualada, vilafranca, vilanova, cualquier"></textarea>
     </label>
     <label for="tramites">Preferred trámites
       <textarea id="tramites" placeholder="POLICÍA-RECOGIDA DE LA TIE&#10;POLICÍA-TOMA DE HUELLAS"></textarea>
@@ -80,7 +97,7 @@
       <button id="save" type="button">Save profile</button>
     </div>
     <div id="status" role="status"></div>
-    <p class="foot">Profiles are stored locally in your browser. The extension selects and fills form fields only. It does not press Aceptar, submit an application, book an appointment, or bypass CAPTCHA. Check every detail before continuing.</p>
+    <p class="foot">Profiles and phone/email lists are stored locally in your browser. On the contact page, a saved phone and email are selected automatically (both email fields get the same email; phone removes last 3 digits at 300ms and re-types them at 300ms). <b>Siguiente</b> is never clicked on the phone/email page.</p>
   </main>
   <script src="popup.js"></script>
 </body>

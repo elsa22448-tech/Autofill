@@ -10,9 +10,10 @@
   const stop = new Set(["policia", "policia nacional", "tramite", "tramites", "oficina", "extranjeria", "para", "de", "del", "la", "el", "y", "en", "por", "con", "una", "un", "expedicion", "tarjeta"]);
   const tokens = s => norm(s).split(/\s+/).filter(t => t.length >= 4 && !stop.has(t));
   const visible = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
-  const fire = e => {
+  const fire = (e, extra = []) => {
     e.dispatchEvent(new Event("input", { bubbles: true }));
     e.dispatchEvent(new Event("change", { bubbles: true }));
+    extra.forEach(evName => e.dispatchEvent(new Event(evName, { bubbles: true })));
   };
   const $ = id => document.getElementById(id);
 
@@ -40,7 +41,6 @@
         const cutIdx = trimmed.length - p.length;
         const prevPart = trimmed.slice(0, cutIdx).trim();
         const provPart = trimmed.slice(cutIdx).trim();
-        // Avoid accidental split inside a short word when there is no whitespace and lowercase continuation.
         const beforeChar = trimmed[cutIdx - 1] || "";
         const firstProvChar = provPart[0] || "";
         const isBoundary =
@@ -66,22 +66,13 @@
   function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
     let text = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
     if (!text) return [];
-
-    // Replace tabs with commas (Excel / Google Sheets copy-paste support).
     text = text.replace(/\t+/g, ",");
-    // If semicolons are used instead of commas across the input, normalize them to commas.
-    if (!text.includes(",") && text.includes(";")) {
-      text = text.replace(/;/g, ",");
-    }
-
-    // Strip optional header prefix even if glued directly onto the first province (e.g. "NameAlicante,...").
+    if (!text.includes(",") && text.includes(";")) text = text.replace(/;/g, ",");
     text = text.replace(
       /^\s*provincia\s*,\s*tr[aá]mite\s*,\s*(?:nie|dni|doc(?:ument)?|document\s*number|pasaporte)\s*,\s*(?:full\s*)?(?:name|nombre)(?:\s*,\s*(?:nationality|nacionalidad|pa[ií]s))?\s*/i,
       ""
     );
 
-    // Primary strategy: anchor on NIE/DNI document tokens surrounded by commas.
-    // Handles both multi-line CSV AND single-line smashed pastes with missing newlines!
     const docRe = /,\s*([XYZxyz]\d{7}[A-Za-z]|\d{8}[A-Za-z])\s*,/g;
     const matches = [...text.matchAll(docRe)];
 
@@ -94,7 +85,6 @@
         const m = matches[i];
         const docNumber = upper(m[1]).replace(/\s+/g, "");
         const docType = detectDocType(docNumber);
-
         const segStart = i === 0 ? 0 : matches[i - 1].index + matches[i - 1][0].length;
         const between = text.slice(segStart, m.index).trim();
 
@@ -112,15 +102,12 @@
             thisTram = upper(parts[0]);
           }
         } else if (between.includes("\n")) {
-          // Multi-line boundary cleanly separates previous row's tail from next row's prefix.
           const nlIdx = between.lastIndexOf("\n");
           const prevTail = between.slice(0, nlIdx).trim();
           const nextPrefix = between.slice(nlIdx + 1).trim();
-
           const prevParts = prevTail.split(",").map(s => s.trim()).filter(Boolean);
           prevName = prevParts[0] || "";
           prevNat = prevParts[1] || "";
-
           const nextParts = nextPrefix.split(",").map(s => s.trim()).filter(Boolean);
           if (nextParts.length >= 2) {
             thisProv = upper(nextParts[nextParts.length - 2]);
@@ -129,7 +116,6 @@
             thisTram = upper(nextParts[0]);
           }
         } else {
-          // Smashed single-line boundary (no newline between previous Name and next Provincia).
           const parts = between.split(",").map(s => s.trim()).filter(Boolean);
           if (parts.length >= 3) {
             prevName = parts[0];
@@ -165,11 +151,12 @@
           docType,
           docNumber,
           fullName: "",
-          nationality: ""
+          nationality: "",
+          phone: "",
+          email: ""
         });
       }
 
-      // Assign tail after last match to the final record.
       const lastMatch = matches[matches.length - 1];
       const tail = text.slice(lastMatch.index + lastMatch[0].length).trim();
       if (tail && results.length) {
@@ -184,14 +171,12 @@
       return results.filter(r => r.docNumber);
     }
 
-    // Fallback: standard line-by-line CSV (supports PASAPORTE or custom entries).
     const parsed = [];
     let lastP = upper(defaultProv);
     let lastT = upper(defaultTram);
     for (const rawLine of text.split("\n")) {
       const line = rawLine.trim();
-      if (!line) continue;
-      if (/^provincia\s*,/i.test(line)) continue;
+      if (!line || /^provincia\s*,/i.test(line)) continue;
       const parts = line.split(",").map(s => s.trim());
       if (parts.length < 3) continue;
       const pVal = upper(parts[0] || lastP);
@@ -210,10 +195,41 @@
         docType: detectDocType(docVal),
         docNumber: docVal,
         fullName: nameVal,
-        nationality: natVal
+        nationality: natVal,
+        phone: "",
+        email: ""
       });
     }
     return parsed;
+  }
+
+  function parsePhonesAndEmails(rawText) {
+    const text = String(rawText || "");
+    const emails = [];
+    const emailSeen = new Set();
+    const emailRe = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+    (text.match(emailRe) || []).forEach(em => {
+      const clean = em.trim();
+      const key = clean.toLowerCase();
+      if (clean && !emailSeen.has(key)) {
+        emailSeen.add(key);
+        emails.push(clean);
+      }
+    });
+
+    // Strip emails before matching phone numbers so digits inside emails aren't captured.
+    const withoutEmails = text.replace(emailRe, " ");
+    const phones = [];
+    const phoneSeen = new Set();
+    (withoutEmails.match(/(?:\+?\d[\d\s-]{5,18}\d)/g) || []).forEach(ph => {
+      const digits = ph.replace(/\D/g, "");
+      if (digits.length >= 7 && digits.length <= 15 && !phoneSeen.has(digits)) {
+        phoneSeen.add(digits);
+        phones.push(digits);
+      }
+    });
+
+    return { phones, emails };
   }
 
   let profiles = [];
@@ -222,6 +238,15 @@
   let last = {};
   let lastProvince = "";
   let lastTramite = "";
+  let globalSettings = {
+    offices: "",
+    phones: [],
+    emails: [],
+    phone: "",
+    email: "",
+    autoNextOffice: true
+  };
+  let contactDraft = "";
   let panelProvince = "";
   let panelTramite = "__ALL__";
   let userPickedFilter = false;
@@ -232,6 +257,16 @@
   let panelMsgType = "ok";
   let busy = false;
   const autoFillEnabled = true;
+
+  // One-shot guards so actions never repeat endlessly on MutationObserver ticks
+  let officeSiguienteClicked = false;
+  let contactProcessedKey = "";
+  let phoneCycleTimers = [];
+
+  function clearPhoneTimers() {
+    phoneCycleTimers.forEach(id => clearTimeout(id));
+    phoneCycleTimers = [];
+  }
 
   function context(e) {
     let a = [e.name, e.id, e.getAttribute("aria-label"), e.getAttribute("placeholder"), e.getAttribute("title")];
@@ -244,6 +279,72 @@
     if (e.parentElement) a.push(e.parentElement.innerText);
     if (e.parentElement?.parentElement) a.push(e.parentElement.parentElement.innerText);
     return norm(a.join(" "));
+  }
+
+  function isCualquier(pref) {
+    const n = norm(pref);
+    return n === "cualquier" || n === "cualquier oficina" || n === "any" || n === "any office" || n === "cualquiera";
+  }
+
+  function isPlaceholderOption(o) {
+    if (!o || !o.value || o.disabled) return true;
+    const n = norm(o.textContent);
+    if (!n) return true;
+    return /^(selecciona|elige|despliega|choose|select)/.test(n);
+  }
+
+  function matchOfficeOption(s, prefs) {
+    const opts = [...s.options].filter(o => !isPlaceholderOption(o));
+    if (!opts.length || !prefs.length) return { value: "", label: "", matchedAny: false };
+
+    for (const pref of prefs) {
+      // Handle "cualquier" / "cualquier oficina" / "any" -> pick first available real office
+      if (isCualquier(pref)) {
+        const first = opts[0];
+        if (first) {
+          if (s.value !== first.value) {
+            s.value = first.value;
+            fire(s);
+          }
+          return { value: first.value, label: first.textContent.trim(), matchedAny: true, viaCualquier: true };
+        }
+        continue;
+      }
+
+      const pn = norm(pref);
+      const pt = tokens(pref);
+      let found =
+        opts.find(o => norm(o.textContent) === pn) ||
+        opts.find(o => {
+          const on = norm(o.textContent);
+          return on.length > 2 && pn.length > 2 && (on.includes(pn) || pn.includes(on));
+        });
+
+      if (!found && pt.length) {
+        let best = null;
+        let bestScore = 0;
+        for (const o of opts) {
+          const ot = new Set(tokens(o.textContent));
+          const score = pt.reduce((n, t) => n + (ot.has(t) ? 1 : 0), 0);
+          if (score > bestScore) {
+            best = o;
+            bestScore = score;
+          }
+        }
+        if (best && bestScore >= 1) found = best;
+      }
+
+      if (found) {
+        if (s.value !== found.value) {
+          s.value = found.value;
+          fire(s);
+        }
+        return { value: found.value, label: found.textContent.trim(), matchedAny: true, viaCualquier: false };
+      }
+    }
+
+    // Nothing matched and no "cualquier" fallback was listed -> wait!
+    return { value: "", label: "", matchedAny: false };
   }
 
   function matchOption(s, prefs) {
@@ -283,7 +384,7 @@
 
   function selectByContext(prefs, patterns) {
     if (!prefs.length) return "";
-    for (const s of [...document.querySelectorAll("select")].filter(visible)) {
+    for (const s of [...document.querySelectorAll("select")].filter(e => visible(e) && !e.closest("#exas-v5-panel"))) {
       const c = context(s);
       if (patterns.some(p => c.includes(p))) {
         const v = matchOption(s, prefs);
@@ -293,13 +394,33 @@
     return "";
   }
 
-  function setField(e, value) {
-    if (!e || !value) return "";
-    const v = upper(value);
+  function clickSiguienteOnce() {
+    if (officeSiguienteClicked) return false;
+    const btns = [...document.querySelectorAll('button, input[type="submit"], input[type="button"], a')]
+      .filter(e => visible(e) && !e.disabled && !e.closest("#exas-v5-panel"));
+    const nextBtn = btns.find(e => {
+      const txt = norm(e.value || e.textContent || e.getAttribute("aria-label") || "");
+      return txt === "siguiente" || txt.includes("siguiente");
+    });
+    if (nextBtn) {
+      officeSiguienteClicked = true;
+      setTimeout(() => {
+        try {
+          nextBtn.click();
+        } catch (_) {}
+      }, 150);
+      return true;
+    }
+    return false;
+  }
+
+  function setField(e, value, keepCase = false) {
+    if (!e || value == null || value === "") return "";
+    const v = keepCase ? String(value) : upper(value);
     if (e.value !== v) {
       e.focus();
       e.value = v;
-      fire(e);
+      fire(e, ["keyup"]);
     }
     return e.value;
   }
@@ -336,10 +457,15 @@
     return es.find(x => patterns.some(p => context(x).includes(p))) || null;
   }
 
-  function fillByContext(value, patterns) {
+  function findAllByContext(patterns) {
+    return [...document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="radio"]):not([type="checkbox"])')]
+      .filter(e => visible(e) && !e.disabled && !e.readOnly && !e.closest("#exas-v5-panel") && patterns.some(p => context(e).includes(p)));
+  }
+
+  function fillByContext(value, patterns, keepCase = false) {
     if (!value) return "";
     const e = findByContext(patterns);
-    return e ? setField(e, value) : "";
+    return e ? setField(e, value, keepCase) : "";
   }
 
   function findDocInput() {
@@ -366,16 +492,92 @@
     return candidate ? setField(candidate, value) : "";
   }
 
+  function effectiveOffices() {
+    const raw = (profile?.offices || "").trim() || (globalSettings.offices || "").trim();
+    return lines(raw);
+  }
+
+  function savedPhonesList() {
+    const out = Array.isArray(globalSettings.phones) ? [...globalSettings.phones] : [];
+    const legacy = String((globalSettings.phone || "").trim()).replace(/\D/g, "");
+    if (legacy && !out.includes(legacy)) out.push(legacy);
+    return out;
+  }
+
+  function savedEmailsList() {
+    const out = Array.isArray(globalSettings.emails) ? [...globalSettings.emails] : [];
+    const legacy = String((globalSettings.email || "").trim());
+    if (legacy && !out.some(e => e.toLowerCase() === legacy.toLowerCase())) out.push(legacy);
+    return out;
+  }
+
+  function pickRandom(list) {
+    if (!list.length) return "";
+    if (list.length === 1) return list[0];
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function effectivePhone() {
+    return pickRandom(savedPhonesList());
+  }
+
+  function effectiveEmail() {
+    return pickRandom(savedEmailsList());
+  }
+
+  function fillPhoneWithRetype(phoneInput, fullNumber) {
+    if (!phoneInput || !fullNumber) return;
+    clearPhoneTimers();
+
+    // Step 1: immediately paste full phone number
+    phoneInput.focus();
+    phoneInput.value = fullNumber;
+    fire(phoneInput, ["keyup"]);
+
+    if (fullNumber.length <= 3) return;
+    const prefix = fullNumber.slice(0, -3);
+    const last3 = fullNumber.slice(-3);
+
+    // Step 2: after 300ms remove last 3 digits
+    const t1 = setTimeout(() => {
+      if (!document.contains(phoneInput)) return;
+      phoneInput.focus();
+      phoneInput.value = prefix;
+      fire(phoneInput, ["keyup"]);
+
+      // Step 3: after another 300ms type the same last 3 digits back
+      const t2 = setTimeout(() => {
+        if (!document.contains(phoneInput)) return;
+        phoneInput.focus();
+        phoneInput.value = prefix + last3;
+        fire(phoneInput, ["keyup"]);
+      }, 300);
+      phoneCycleTimers.push(t2);
+    }, 300);
+    phoneCycleTimers.push(t1);
+  }
+
   function pageKind() {
     const b = norm(document.body?.innerText || "");
-    if (/selecciona oficina|selecciona tramite|tramites oficinas de extranjeria|tramites policia nacional/.test(b)) return "procedure";
-    if (/provincias disponibles|selecciona provincia/.test(b)) return "province";
-    if (/por favor introduce los siguientes datos del solicitante|pais de nacionalidad|nombre y apellidos|tipo de documento/.test(b)) return "applicant";
     const selects = [...document.querySelectorAll("select")].filter(e => visible(e) && !e.closest("#exas-v5-panel"));
-    if (selects.some(e => /provincia|province/.test(context(e)))) return "province";
-    if (selects.some(e => /oficina|office|tramite|procedimiento/.test(context(e)))) return "procedure";
-    const inputs = [...document.querySelectorAll("input,textarea")].filter(e => visible(e) && !e.closest("#exas-v5-panel"));
-    if (inputs.some(e => /nombre y apellidos|pais de nacionalidad/.test(context(e)))) return "applicant";
+    const inputs = [...document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="radio"]):not([type="checkbox"])')]
+      .filter(e => visible(e) && !e.closest("#exas-v5-panel"));
+
+    const hasTramiteSelect = selects.some(e => /tramites policia|tramite oficinas|tramite|procedimiento/.test(context(e)));
+    const hasOfficeSelect = selects.some(e => /oficina|office|comisaria|sede/.test(context(e)));
+    const hasProvSelect = selects.some(e => /provincia|province/.test(context(e)));
+    const hasPhoneOrEmail = inputs.some(e => e.type === "tel" || e.type === "email" || /telefono|movil|phone|correo|email|e mail/.test(context(e)));
+    const hasApplicantInput = inputs.some(e => /nombre y apellidos|pais de nacionalidad/.test(context(e)));
+
+    if (hasTramiteSelect) return "procedure";
+    if (hasOfficeSelect && !hasProvSelect) return "office";
+    if (hasProvSelect) return "province";
+    if (hasPhoneOrEmail && !hasApplicantInput) return "contact";
+    if (/por favor introduce los siguientes datos del solicitante|pais de nacionalidad|nombre y apellidos|tipo de documento/.test(b)) return "applicant";
+    if (/selecciona oficina/.test(b) && hasOfficeSelect) return "office";
+    if (/selecciona tramite|tramites oficinas de extranjeria|tramites policia nacional/.test(b)) return "procedure";
+    if (/provincias disponibles|selecciona provincia/.test(b)) return "province";
+    if (/telefono|correo electronico|e mail/.test(b) && inputs.length) return "contact";
     if (/cita previa extranjeria/.test(b)) return "portal";
     return "other";
   }
@@ -507,7 +709,6 @@
       if (match) return match;
     }
 
-    // Auto-select the only trámite when a provincia has exactly one saved trámite!
     if (provName !== "__ALL__" && tramList.length === 1 && unassignedCount === 0) {
       return tramList[0];
     }
@@ -572,12 +773,72 @@
     return false;
   }
 
-  function applyProfile(opts = { report: false }) {
-    if (!profile) return;
+  function applyOfficeSelection(notes, allowAutoClick = true) {
+    const officePrefs = effectiveOffices();
+    if (!officePrefs.length) return "";
+    const officeSel = currentSelect(["oficina", "office", "comisaria", "sede"]);
+    if (!officeSel) return "";
+
+    const res = matchOfficeOption(officeSel, officePrefs);
+    if (res.matchedAny && res.label) {
+      last.office = res.label;
+      notes.push(`Office: ${res.label}${res.viaCualquier ? " (any)" : ""}`);
+      if (allowAutoClick && globalSettings.autoNextOffice && !officeSiguienteClicked) {
+        const clicked = clickSiguienteOnce();
+        if (clicked) notes.push("Clicked Siguiente (1x)");
+      }
+      return res.label;
+    }
+    return "";
+  }
+
+  function applyContactFields(notes, forceRetype = false) {
+    const phones = savedPhonesList();
+    const emails = savedEmailsList();
+    const key = `${location.pathname}|${phones.join(",")}|${emails.join(",")}`;
+    if (!forceRetype && contactProcessedKey === key) return;
+
+    const chosenPhone = pickRandom(phones);
+    const chosenEmail = pickRandom(emails);
+
+    const byCtxEmail = findAllByContext(["correo", "email", "e mail"]);
+    const byTypeEmail = [...document.querySelectorAll('input[type="email"]')]
+      .filter(e => visible(e) && !e.disabled && !e.readOnly && !e.closest("#exas-v5-panel"));
+    const uniqueEmailInputs = [...new Set([...byTypeEmail, ...byCtxEmail])];
+
+    const phoneInput =
+      [...document.querySelectorAll('input[type="tel"]')].find(e => visible(e) && !e.disabled && !e.readOnly && !e.closest("#exas-v5-panel")) ||
+      findByContext(["telefono", "movil", "phone", "tel"]);
+
+    let didAnything = false;
+
+    // Fill ALL visible email fields (both Email and Confirm/Repetir Email) with the SAME selected email.
+    if (chosenEmail && uniqueEmailInputs.length) {
+      uniqueEmailInputs.forEach(inp => setField(inp, chosenEmail, true));
+      last.email = chosenEmail;
+      notes.push(`Email (${uniqueEmailInputs.length}): ${chosenEmail}`);
+      didAnything = true;
+    }
+
+    // Paste phone immediately, wait 300ms remove last 3 digits, wait 300ms retype same last 3 digits.
+    // NEVER click Siguiente on the contact page.
+    if (chosenPhone && phoneInput) {
+      fillPhoneWithRetype(phoneInput, chosenPhone);
+      last.phone = chosenPhone;
+      notes.push(`Phone: ${chosenPhone} (300ms re-type)`);
+      didAnything = true;
+    }
+
+    if (didAnything) {
+      contactProcessedKey = key;
+    }
+  }
+
+  function applyProfile(opts = { report: false, forceContact: false }) {
     const k = pageKind();
     const notes = [];
 
-    if (k === "province") {
+    if (k === "province" && profile) {
       const targetProv =
         panelProvince && panelProvince !== "__ALL__" && panelProvince !== "__UNASSIGNED__"
           ? [panelProvince, ...lines(profile.provincias)]
@@ -593,29 +854,35 @@
     }
 
     if (k === "procedure") {
-      const o = selectByContext(lines(profile.offices), ["oficina", "office", "comisaria"]);
-      if (o) {
-        last.office = o;
-        notes.push(`Office: ${o}`);
-      }
-      const tramPrefs = [
-        ...(panelTramite && panelTramite !== "__ALL__" && panelTramite !== "__UNASSIGNED__" ? [panelTramite] : []),
-        ...(lastTramite ? [lastTramite] : []),
-        ...lines(profile.tramites)
-      ];
-      const uniqueTramPrefs = [...new Set(tramPrefs.map(upper))];
-      const t1 = selectByContext(uniqueTramPrefs, ["tramites oficinas", "tramite oficinas", "procedimiento"]);
-      const t2 = selectByContext(uniqueTramPrefs, ["tramites policia", "tramite policia"]);
-      if (t1) {
-        last.tramite = t1;
-        notes.push(`Trámite: ${t1}`);
-      } else if (t2) {
-        last.tramite = t2;
-        notes.push(`Trámite: ${t2}`);
+      applyOfficeSelection(notes, true);
+      if (profile) {
+        const tramPrefs = [
+          ...(panelTramite && panelTramite !== "__ALL__" && panelTramite !== "__UNASSIGNED__" ? [panelTramite] : []),
+          ...(lastTramite ? [lastTramite] : []),
+          ...lines(profile.tramites)
+        ];
+        const uniqueTramPrefs = [...new Set(tramPrefs.map(upper))];
+        const t1 = selectByContext(uniqueTramPrefs, ["tramites oficinas", "tramite oficinas", "procedimiento"]);
+        const t2 = selectByContext(uniqueTramPrefs, ["tramites policia", "tramite policia"]);
+        if (t1) {
+          last.tramite = t1;
+          notes.push(`Trámite: ${t1}`);
+        } else if (t2) {
+          last.tramite = t2;
+          notes.push(`Trámite: ${t2}`);
+        }
       }
     }
 
-    if (k === "applicant") {
+    if (k === "office") {
+      const chosen = applyOfficeSelection(notes, true);
+      if (!chosen && opts.report) {
+        setStatusMessage("No preferred office matched. Waiting (check office list or add 'cualquier').", "err");
+        return;
+      }
+    }
+
+    if (k === "applicant" && profile) {
       if (selectDocRadio(profile.docType)) {
         notes.push(`Type: ${upper(profile.docType)}`);
       }
@@ -644,9 +911,13 @@
       }
     }
 
+    if (k === "contact") {
+      applyContactFields(notes, !!opts.forceContact);
+    }
+
     if (opts.report) {
       if (notes.length) setStatusMessage(`Filled — ${notes.join(" · ")}`, "ok");
-      else setStatusMessage(`Selected: ${profile.fullName || profile.name || "Entry"}`, "ok");
+      else if (profile) setStatusMessage(`Selected: ${profile.fullName || profile.name || "Entry"}`, "ok");
     }
   }
 
@@ -696,6 +967,31 @@
     h += `<div id="exas-bulk-preview" class="exas-bulk-preview"></div>`;
     h += `</div>`;
 
+    // Office & single combined Phone+Email settings right inside Tayyab panel
+    const curOffices = (globalSettings.offices || p.offices || "").trim();
+    const curPhones = savedPhonesList();
+    const curEmails = savedEmailsList();
+    h += `<div class="exas-settings-box">`;
+    h += `<div class="exas-add-title">Office · Phone &amp; Email</div>`;
+    h += `<label class="exas-label" for="exas-set-offices">Preferred Offices (add <code>cualquier</code> at end for any)</label>`;
+    h += `<input id="exas-set-offices" class="exas-input" value="${esc(curOffices)}" placeholder="rambla, igualada, vilafranca, vilanova, cualquier">`;
+    h += `<label class="exas-check-label"><input type="checkbox" id="exas-set-autonext"${globalSettings.autoNextOffice ? " checked" : ""}> Auto-click <b>Siguiente</b> once after office match</label>`;
+    h += `<label class="exas-label" for="exas-set-contact" style="margin-top:8px">Phone &amp; Email List (1 field — auto-splits &amp; saves on paste)</label>`;
+    h += `<textarea id="exas-set-contact" class="exas-textarea exas-quick-ta" placeholder="612345678, ali@gmail.com&#10;699887766, test@yahoo.com">${esc(contactDraft)}</textarea>`;
+    h += `<div class="exas-saved-counts">Saved: <b>${curPhones.length}</b> ${curPhones.length === 1 ? "phone" : "phones"} · <b>${curEmails.length}</b> ${curEmails.length === 1 ? "email" : "emails"}</div>`;
+    if (curPhones.length || curEmails.length) {
+      h += `<div class="exas-chip-list">`;
+      curPhones.forEach((ph, i) => {
+        h += `<span class="exas-chip">${esc(ph)} <button type="button" class="exas-chip-del" data-del-phone="${i}" title="Remove">×</button></span>`;
+      });
+      curEmails.forEach((em, i) => {
+        h += `<span class="exas-chip email">${esc(em)} <button type="button" class="exas-chip-del" data-del-email="${i}" title="Remove">×</button></span>`;
+      });
+      h += `</div>`;
+    }
+    h += `<button type="button" class="exas-save-entry" id="exas-save-settings" style="margin-top:6px;background:#12345a!important">Save Office, Phone &amp; Email</button>`;
+    h += `</div>`;
+
     if (addFormOpen) {
       const defaultProv = panelProvince !== "__ALL__" && panelProvince !== "__UNASSIGNED__" ? panelProvince : (profileProvinces(p)[0] || "");
       const defaultTram = panelTramite !== "__ALL__" && panelTramite !== "__UNASSIGNED__" ? panelTramite : (profileTramites(p)[0] || "");
@@ -736,11 +1032,11 @@
       h += `<button type="button" class="exas-prov-btn${panelProvince === "__ALL__" ? " active" : ""}" data-prov="__ALL__">ALL <span>${profiles.length}</span></button>`;
     }
     if (!provList.length && !provUnassignedCount) {
-      h += `<div class="exas-empty-sm">No provincias saved yet. Click <b>Bulk Paste List</b> or <b>+ Add 1 Entry</b> above.</div>`;
+      h += `<div class="exas-empty-sm">No provincias saved yet. Paste a list above.</div>`;
     }
     h += `</div></div>`;
 
-    // STEP 2: Trámite BUTTONS (shows trámites belonging to the clicked Provincia)
+    // STEP 2: Trámite BUTTONS
     h += `<div class="exas-field-block">`;
     h += `<div class="exas-label">2. Select Trámite (${esc(provLabel)})</div>`;
     h += `<div class="exas-tram-list">`;
@@ -803,9 +1099,11 @@
     h += `<div class="exas-section" style="margin-top:10px">Detected page details</div>`;
     h += row("Page", k);
     h += row("Provincia", current(["provincia", "province"]) || lastProvince || last.province || "");
-    h += row("Trámite", current(["tramites policia", "tramite oficinas", "tramite", "procedimiento"]) || lastTramite || last.tramite || "");
+    if (k === "office" || k === "procedure") {
+      h += row("Office", current(["oficina", "office", "comisaria", "sede"]) || last.office || "");
+    }
     if (k === "procedure") {
-      h += row("Office", current(["oficina", "office", "comisaria"]) || last.office || "");
+      h += row("Trámite", current(["tramites policia", "tramite oficinas", "tramite", "procedimiento"]) || lastTramite || last.tramite || "");
     }
     if (k === "applicant") {
       h += row("Document type", selectedDoc() || p.docType || "");
@@ -815,10 +1113,109 @@
       h += row("Full name", nameInput?.value || p.fullName || "");
       h += row("Nationality", current(["nacionalidad", "pais de nacionalidad"]) || last.nationality || "");
     }
+    if (k === "contact") {
+      h += row("Selected Phone", last.phone || (savedPhonesList()[0] || ""));
+      h += row("Selected Email", last.email || (savedEmailsList()[0] || ""));
+    }
 
     info.innerHTML = h;
 
-    // Shared helper: split pasted sequence into Provincia/Tramite/NIE/Name and save immediately
+    // Shared helper to merge newly parsed phones/emails into globalSettings and save immediately
+    const importContactText = async (raw, alsoSaveOffice = false) => {
+      const parsed = parsePhonesAndEmails(raw);
+      const nextPhones = savedPhonesList();
+      const nextEmails = savedEmailsList();
+      let addedP = 0;
+      let addedE = 0;
+
+      parsed.phones.forEach(ph => {
+        if (!nextPhones.includes(ph)) {
+          nextPhones.push(ph);
+          addedP++;
+        }
+      });
+      parsed.emails.forEach(em => {
+        if (!nextEmails.some(x => x.toLowerCase() === em.toLowerCase())) {
+          nextEmails.push(em);
+          addedE++;
+        }
+      });
+
+      const officesVal = alsoSaveOffice ? ($("exas-set-offices")?.value || "").trim() : globalSettings.offices;
+      const autoNextVal = alsoSaveOffice ? !!$("exas-set-autonext")?.checked : globalSettings.autoNextOffice;
+
+      globalSettings = {
+        offices: officesVal,
+        phones: nextPhones,
+        emails: nextEmails,
+        phone: "",
+        email: "",
+        autoNextOffice: autoNextVal
+      };
+      contactDraft = "";
+      officeSiguienteClicked = false;
+      contactProcessedKey = "";
+      await chrome.storage.local.set({ globalSettings });
+
+      if (addedP || addedE) {
+        setStatusMessage(`Saved! +${addedP} phone, +${addedE} email (${nextPhones.length} phones, ${nextEmails.length} emails total).`, "ok");
+      } else if (alsoSaveOffice) {
+        setStatusMessage("Office & Contact settings saved!", "ok");
+      } else {
+        setStatusMessage("No new phone numbers or emails found.", "err");
+      }
+      applyProfile({ report: false, forceContact: true });
+      panelHTML();
+    };
+
+    const contactInput = $("exas-set-contact");
+    if (contactInput) {
+      contactInput.addEventListener("input", () => {
+        contactDraft = contactInput.value;
+      });
+      contactInput.addEventListener("paste", ev => {
+        const pasted = ev.clipboardData?.getData("text") || "";
+        if (!pasted.trim()) return;
+        const test = parsePhonesAndEmails(pasted);
+        if (test.phones.length || test.emails.length) {
+          ev.preventDefault();
+          importContactText(pasted, true);
+        }
+      });
+    }
+
+    // Save Office / Phone & Email settings button
+    $("exas-save-settings")?.addEventListener("click", () => {
+      importContactText(contactDraft, true);
+    });
+
+    // Delete individual saved phone chip
+    info.querySelectorAll("[data-del-phone]").forEach(btn =>
+      btn.addEventListener("click", async () => {
+        const idx = Number(btn.dataset.delPhone);
+        const nextPhones = savedPhonesList();
+        nextPhones.splice(idx, 1);
+        globalSettings = { ...globalSettings, phones: nextPhones, phone: "" };
+        contactProcessedKey = "";
+        await chrome.storage.local.set({ globalSettings });
+        panelHTML();
+      })
+    );
+
+    // Delete individual saved email chip
+    info.querySelectorAll("[data-del-email]").forEach(btn =>
+      btn.addEventListener("click", async () => {
+        const idx = Number(btn.dataset.delEmail);
+        const nextEmails = savedEmailsList();
+        nextEmails.splice(idx, 1);
+        globalSettings = { ...globalSettings, emails: nextEmails, email: "" };
+        contactProcessedKey = "";
+        await chrome.storage.local.set({ globalSettings });
+        panelHTML();
+      })
+    );
+
+    // Shared bulk paste importer
     const importBulkText = async raw => {
       const defP = panelProvince !== "__ALL__" && panelProvince !== "__UNASSIGNED__" ? panelProvince : "";
       const defT = panelTramite !== "__ALL__" && panelTramite !== "__UNASSIGNED__" ? panelTramite : "";
@@ -847,7 +1244,9 @@
             ...profiles[existingIdx],
             ...item,
             offices: profiles[existingIdx].offices || item.offices,
-            nationality: item.nationality || profiles[existingIdx].nationality
+            nationality: item.nationality || profiles[existingIdx].nationality,
+            phone: profiles[existingIdx].phone || item.phone,
+            email: profiles[existingIdx].email || item.email
           };
           updated++;
         } else {
@@ -868,9 +1267,10 @@
         lastTramite = firstTram;
         userPickedTramite = true;
       }
-      active = parsed.length === 1
-        ? profiles.findIndex(x => upper(x.docNumber).replace(/\s+/g, "") === upper(parsed[0].docNumber).replace(/\s+/g, ""))
-        : 0;
+      active =
+        parsed.length === 1
+          ? profiles.findIndex(x => upper(x.docNumber).replace(/\s+/g, "") === upper(parsed[0].docNumber).replace(/\s+/g, ""))
+          : 0;
       if (active < 0) active = 0;
       profile = profiles[active] || null;
       bulkDraft = "";
@@ -918,8 +1318,7 @@
         if (!pasted.trim()) return;
         const defP = panelProvince !== "__ALL__" && panelProvince !== "__UNASSIGNED__" ? panelProvince : "";
         const defT = panelTramite !== "__ALL__" && panelTramite !== "__UNASSIGNED__" ? panelTramite : "";
-        const parsedNow = parseBulkEntries(pasted, defP, defT);
-        if (parsedNow.length > 0) {
+        if (parseBulkEntries(pasted, defP, defT).length > 0) {
           ev.preventDefault();
           importBulkText(pasted);
         }
@@ -927,10 +1326,8 @@
       updateBulkPreview();
     }
 
-    // Event: Manual "Split & Save" button
     $("exas-bulk-save")?.addEventListener("click", () => importBulkText(bulkDraft));
 
-    // Event: Toggle "+ Add 1 Entry" form
     $("exas-toggle-add")?.addEventListener("click", () => {
       addFormOpen = !addFormOpen;
       panelMsg = "";
@@ -938,7 +1335,6 @@
       if (addFormOpen) $("exas-new-docnum")?.focus();
     });
 
-    // Uppercase typing inside the single add-entry form
     ["exas-new-prov", "exas-new-tram", "exas-new-docnum", "exas-new-name", "exas-new-nat"].forEach(id => {
       const el = $(id);
       if (!el) return;
@@ -953,7 +1349,6 @@
       });
     });
 
-    // Event: Save single entry
     $("exas-save-entry")?.addEventListener("click", async () => {
       const provVal = upper(($("exas-new-prov")?.value || "").trim());
       const tramVal = upper(($("exas-new-tram")?.value || "").trim());
@@ -993,7 +1388,9 @@
         docType: docTypeVal,
         docNumber: docNumVal,
         fullName: fullNameVal,
-        nationality: natVal || sibling.nationality || ""
+        nationality: natVal || sibling.nationality || "",
+        phone: sibling.phone || "",
+        email: sibling.email || ""
       };
 
       if (fullNameVal && !validHumanName(fullNameVal, newEntry)) {
@@ -1031,7 +1428,6 @@
       panelHTML();
     });
 
-    // Event: Click a Provincia BUTTON
     info.querySelectorAll("[data-prov]").forEach(btn =>
       btn.addEventListener("click", async () => {
         panelProvince = btn.dataset.prov;
@@ -1050,7 +1446,6 @@
       })
     );
 
-    // Event: Click a Trámite BUTTON
     info.querySelectorAll("[data-tramite]").forEach(btn =>
       btn.addEventListener("click", async () => {
         panelTramite = btn.dataset.tramite;
@@ -1067,7 +1462,6 @@
       })
     );
 
-    // Event: Tap any radio-button entry row to select & immediately fill the page
     info.querySelectorAll("[data-profile]").forEach(rowEl =>
       rowEl.addEventListener("click", async ev => {
         if (ev.target.closest("[data-delete-profile]")) return;
@@ -1097,13 +1491,12 @@
       })
     );
 
-    // Event: Delete entry
     info.querySelectorAll("[data-delete-profile]").forEach(btn =>
       btn.addEventListener("click", async ev => {
         ev.stopPropagation();
         const idx = Number(btn.dataset.deleteProfile);
         if (profiles.length <= 1) {
-          profiles = [{ name: "Profile 1", provincias: "", offices: "", tramites: "", docType: "NIE", docNumber: "", fullName: "", nationality: "" }];
+          profiles = [{ name: "Profile 1", provincias: "", offices: "", tramites: "", docType: "NIE", docNumber: "", fullName: "", nationality: "", phone: "", email: "" }];
           active = 0;
         } else {
           profiles.splice(idx, 1);
@@ -1120,8 +1513,8 @@
   function updateButtonVisibility() {
     const btn = $("exas-v5-btn");
     const panel = $("exas-v5-panel");
-    const show = ["province", "applicant"].includes(pageKind());
-    if (btn) btn.style.display = show ? "block" : "none";
+    const show = ["province", "office", "applicant", "contact"].includes(pageKind());
+    if (btn) btn.style.display = show ? "inline-flex" : "none";
     if (panel && !show) panel.hidden = true;
   }
 
@@ -1129,59 +1522,65 @@
     if (!$("exas-v5-btn") && document.body) {
       const st = document.createElement("style");
       st.textContent = `
-#exas-v5-btn{position:fixed!important;right:12px!important;bottom:90px!important;z-index:2147483647!important;border:0!important;border-radius:24px!important;padding:12px 15px!important;background:#123b67!important;color:white!important;font:700 13px system-ui!important;box-shadow:0 3px 14px #0006!important;cursor:pointer!important}
-#exas-v5-panel{position:fixed!important;right:8px!important;bottom:145px!important;width:min(380px,calc(100vw - 16px))!important;max-height:78vh!important;overflow:auto!important;background:#fff!important;color:#172033!important;border:1px solid #b8c6d8!important;border-radius:14px!important;box-shadow:0 8px 30px #0006!important;z-index:2147483647!important;padding:13px!important;font:13px system-ui!important}
+#exas-v5-btn{position:fixed!important;right:12px!important;bottom:86px!important;z-index:2147483647!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;border:0!important;border-radius:18px!important;padding:8px 14px!important;min-width:0!important;width:auto!important;background:#12345a!important;color:#fff!important;font:800 12px system-ui!important;letter-spacing:.2px!important;box-shadow:0 3px 12px #0005!important;cursor:pointer!important}
+#exas-v5-panel{position:fixed!important;right:8px!important;bottom:128px!important;width:min(370px,calc(100vw - 16px))!important;max-height:78vh!important;overflow:auto!important;background:#fff!important;color:#172033!important;border:1px solid #b8c6d8!important;border-radius:14px!important;box-shadow:0 8px 30px #0006!important;z-index:2147483647!important;padding:13px!important;font:13px system-ui!important}
 #exas-v5-panel[hidden]{display:none!important}
 #exas-v5-panel *{box-sizing:border-box!important}
-#exas-v5-panel h3{margin:0 0 9px!important;color:#123b67!important;font-size:16px!important}
+#exas-v5-panel h3{margin:0 0 9px!important;color:#123b67!important;font-size:15px!important}
 #exas-v5-panel .exas-row{padding:6px 0!important;border-bottom:1px solid #e6ebf1!important}
 #exas-v5-panel small{display:block!important;color:#64748b!important;font-size:11px!important}
 #exas-v5-panel b{overflow-wrap:anywhere!important}
 #exas-v5-panel .exas-row b{display:block!important}
-#exas-v5-panel .exas-profile-head{padding:8px 10px!important;background:#edf4fc!important;border-radius:8px!important;margin-bottom:8px!important;font-size:12px!important;color:#123b67!important;line-height:1.45!important}
+#exas-v5-panel .exas-profile-head{padding:7px 10px!important;background:#edf4fc!important;border-radius:8px!important;margin-bottom:8px!important;font-size:12px!important;color:#123b67!important;line-height:1.4!important}
 #exas-v5-panel .exas-pill{display:inline-block!important;margin-left:4px!important;padding:1px 6px!important;border-radius:4px!important;background:#dbeafe!important;color:#123b67!important;font-size:11px!important;font-weight:700!important}
 #exas-v5-panel .exas-tool-row{display:flex!important;gap:6px!important;margin:6px 0 8px!important}
-#exas-v5-panel .exas-tool-btn{flex:1!important;border:1px solid #145aa0!important;background:#edf4fc!important;color:#145aa0!important;border-radius:7px!important;padding:7px 8px!important;font:700 11.5px system-ui!important;cursor:pointer!important}
+#exas-v5-panel .exas-tool-btn{flex:1!important;border:1px solid #145aa0!important;background:#edf4fc!important;color:#145aa0!important;border-radius:7px!important;padding:6px 8px!important;font:700 11.5px system-ui!important;cursor:pointer!important}
 #exas-v5-panel .exas-tool-btn.bulk{background:#12345a!important;border-color:#12345a!important;color:#fff!important}
 #exas-v5-panel .exas-tool-btn.active{background:#e5ad34!important;border-color:#e5ad34!important;color:#12345a!important}
 #exas-v5-panel .exas-field-block{margin:9px 0!important}
-#exas-v5-panel .exas-label{display:block!important;font-size:11px!important;font-weight:700!important;color:#334155!important;margin:5px 0 4px!important}
-#exas-v5-panel .exas-select,#exas-v5-panel .exas-input,#exas-v5-panel .exas-textarea{display:block!important;width:100%!important;padding:7px 9px!important;border:1px solid #c8d1df!important;border-radius:7px!important;background:#fff!important;color:#172033!important;font:12px system-ui!important;margin:2px 0 0!important}
+#exas-v5-panel .exas-label{display:block!important;font-size:11px!important;font-weight:700!important;color:#334155!important;margin:5px 0 3px!important}
+#exas-v5-panel .exas-label code{background:#e2e8f0!important;padding:1px 4px!important;border-radius:3px!important;font-size:10px!important}
+#exas-v5-panel .exas-check-label{display:flex!important;align-items:center!important;gap:6px!important;font-size:11px!important;color:#334155!important;margin:6px 0 2px!important;cursor:pointer!important}
+#exas-v5-panel .exas-check-label input{width:14px!important;height:14px!important;margin:0!important}
+#exas-v5-panel .exas-saved-counts{font-size:11px!important;color:#334155!important;margin:5px 0 3px!important}
+#exas-v5-panel .exas-chip-list{display:flex!important;flex-wrap:wrap!important;gap:4px!important;margin:4px 0!important;max-height:82px!important;overflow:auto!important}
+#exas-v5-panel .exas-chip{display:inline-flex!important;align-items:center!important;gap:4px!important;padding:2px 6px!important;border-radius:6px!important;background:#e0f2fe!important;color:#0c4a6e!important;font:600 10.5px ui-monospace,Consolas,monospace!important}
+#exas-v5-panel .exas-chip.email{background:#dcfce7!important;color:#14532d!important}
+#exas-v5-panel .exas-chip-del{border:0!important;background:transparent!important;color:#963333!important;font:800 12px system-ui!important;padding:0!important;margin:0!important;cursor:pointer!important;line-height:1!important}
+#exas-v5-panel .exas-select,#exas-v5-panel .exas-input,#exas-v5-panel .exas-textarea{display:block!important;width:100%!important;padding:7px 8px!important;border:1px solid #c8d1df!important;border-radius:7px!important;background:#fff!important;color:#172033!important;font:12px system-ui!important;margin:2px 0 0!important}
 #exas-v5-panel .exas-quick-save{background:#f0f6fc!important;border:1px solid #93c5fd!important;border-radius:9px!important;padding:8px!important;margin:6px 0 8px!important}
-#exas-v5-panel .exas-textarea{min-height:92px!important;resize:vertical!important;font-family:ui-monospace,Consolas,monospace!important;font-size:11px!important}
-#exas-v5-panel .exas-quick-ta{min-height:54px!important;max-height:110px!important}
-#exas-v5-panel .exas-bulk-help{font-size:11px!important;color:#475569!important;line-height:1.4!important;margin-bottom:5px!important}
-#exas-v5-panel .exas-bulk-help code{background:#e2e8f0!important;padding:1px 4px!important;border-radius:4px!important;font-size:10.5px!important}
-#exas-v5-panel .exas-bulk-preview{font-size:11px!important;font-weight:700!important;margin-top:5px!important;min-height:14px!important}
+#exas-v5-panel .exas-settings-box{background:#f8fafc!important;border:1px solid #cbd5e1!important;border-radius:9px!important;padding:8px!important;margin:6px 0 8px!important}
+#exas-v5-panel .exas-textarea{min-height:80px!important;resize:vertical!important;font-family:ui-monospace,Consolas,monospace!important;font-size:11px!important}
+#exas-v5-panel .exas-quick-ta{min-height:50px!important;max-height:110px!important}
+#exas-v5-panel .exas-bulk-preview{font-size:11px!important;font-weight:700!important;margin-top:5px!important;min-height:12px!important}
 #exas-v5-panel .exas-bulk-preview.ok{color:#17633a!important}
 #exas-v5-panel .exas-bulk-preview.err{color:#b91c1c!important}
-#exas-v5-panel .exas-btn-grid{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-top:3px!important}
-#exas-v5-panel .exas-prov-btn{display:inline-flex!important;align-items:center!important;gap:5px!important;padding:7px 10px!important;border:1px solid #94a3b8!important;border-radius:8px!important;background:#f8fafc!important;color:#12345a!important;font:700 11.5px system-ui!important;cursor:pointer!important}
+#exas-v5-panel .exas-btn-grid{display:flex!important;flex-wrap:wrap!important;gap:5px!important;margin-top:3px!important}
+#exas-v5-panel .exas-prov-btn{display:inline-flex!important;align-items:center!important;gap:5px!important;padding:6px 9px!important;border:1px solid #94a3b8!important;border-radius:8px!important;background:#f8fafc!important;color:#12345a!important;font:700 11px system-ui!important;cursor:pointer!important}
 #exas-v5-panel .exas-prov-btn:hover{background:#eef4fb!important;border-color:#2563eb!important}
 #exas-v5-panel .exas-prov-btn.active{background:#12345a!important;border-color:#12345a!important;color:#fff!important}
-#exas-v5-panel .exas-prov-btn span{padding:1px 6px!important;border-radius:10px!important;background:rgba(18,52,90,0.12)!important;font-size:10.5px!important}
+#exas-v5-panel .exas-prov-btn span{padding:1px 5px!important;border-radius:10px!important;background:rgba(18,52,90,0.12)!important;font-size:10px!important}
 #exas-v5-panel .exas-prov-btn.active span{background:#e5ad34!important;color:#12345a!important}
 #exas-v5-panel .exas-tram-list{display:flex!important;flex-direction:column!important;gap:5px!important;margin-top:3px!important}
 #exas-v5-panel .exas-tram-btn{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;width:100%!important;text-align:left!important;padding:7px 10px!important;border:1px solid #cbd5e1!important;border-radius:7px!important;background:#f8fafc!important;color:#1e293b!important;font:700 11.5px system-ui!important;cursor:pointer!important}
 #exas-v5-panel .exas-tram-btn:hover{background:#eef4fb!important;border-color:#93c5fd!important}
 #exas-v5-panel .exas-tram-btn.active{background:#145aa0!important;border-color:#145aa0!important;color:#fff!important}
-#exas-v5-panel .exas-tram-btn span{flex:0 0 auto!important;padding:1px 6px!important;border-radius:10px!important;background:rgba(15,23,42,0.08)!important;font-size:10.5px!important;font-weight:700!important}
+#exas-v5-panel .exas-tram-btn span{flex:0 0 auto!important;padding:1px 6px!important;border-radius:10px!important;background:rgba(15,23,42,0.08)!important;font-size:10px!important;font-weight:700!important}
 #exas-v5-panel .exas-tram-btn.active span{background:#e5ad34!important;color:#12345a!important}
 #exas-v5-panel .exas-section-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;margin:10px 0 2px!important}
 #exas-v5-panel .exas-section{font-weight:750!important;color:#123b67!important;font-size:12px!important;margin:0!important}
 #exas-v5-panel .exas-filter-crumb{font-size:10.5px!important;color:#64748b!important;margin-bottom:6px!important;overflow-wrap:anywhere!important}
 #exas-v5-panel .exas-add-box{background:#f8fafc!important;border:1px solid #cbd5e1!important;border-radius:9px!important;padding:9px!important;margin:6px 0 10px!important}
-#exas-v5-panel .exas-bulk-box{background:#f0f6fc!important;border-color:#93c5fd!important}
 #exas-v5-panel .exas-add-title{font-weight:750!important;color:#123b67!important;font-size:12px!important;margin-bottom:4px!important}
 #exas-v5-panel .exas-add-grid{display:grid!important;grid-template-columns:110px 1fr!important;gap:7px!important}
-#exas-v5-panel .exas-save-entry{margin-top:8px!important;width:100%!important;padding:8px 10px!important;border:0!important;border-radius:7px!important;background:#17633a!important;color:#fff!important;font:700 12px system-ui!important;cursor:pointer!important}
-#exas-v5-panel .exas-msg{padding:7px 9px!important;border-radius:7px!important;font-size:12px!important;margin:6px 0!important;font-weight:600!important}
+#exas-v5-panel .exas-save-entry{margin-top:8px!important;width:100%!important;padding:7px 10px!important;border:0!important;border-radius:7px!important;background:#17633a!important;color:#fff!important;font:700 12px system-ui!important;cursor:pointer!important}
+#exas-v5-panel .exas-msg{padding:7px 9px!important;border-radius:7px!important;font-size:11.5px!important;margin:6px 0!important;font-weight:600!important}
 #exas-v5-panel .exas-msg.ok{background:#e6f6ec!important;color:#17633a!important;border:1px solid #b6e3c8!important}
 #exas-v5-panel .exas-msg.err{background:#fdf0f0!important;color:#963333!important;border:1px solid #f2c4c4!important}
 #exas-v5-panel .exas-entry-row{display:flex!important;align-items:center!important;gap:8px!important;margin:6px 0!important;padding:8px 9px!important;border:1px solid #cbd5e1!important;border-radius:8px!important;background:#f8fafc!important;cursor:pointer!important}
 #exas-v5-panel .exas-entry-row:hover{background:#eef4fb!important;border-color:#93c5fd!important}
 #exas-v5-panel .exas-entry-row.active{background:#dbeafe!important;border-color:#2563eb!important}
-#exas-v5-panel .exas-entry-radio{width:17px!important;height:17px!important;margin:0!important;flex:0 0 17px!important;accent-color:#12345a!important;pointer-events:none!important}
+#exas-v5-panel .exas-entry-radio{width:16px!important;height:16px!important;margin:0!important;flex:0 0 16px!important;accent-color:#12345a!important;pointer-events:none!important}
 #exas-v5-panel .exas-entry-body{flex:1!important;min-width:0!important}
 #exas-v5-panel .exas-entry-name{font-weight:750!important;font-size:12.5px!important;color:#12345a!important;display:block!important;overflow-wrap:anywhere!important;margin-bottom:2px!important}
 #exas-v5-panel .exas-entry-doc{display:block!important;font-size:12px!important;color:#1e40af!important}
@@ -1199,13 +1598,13 @@
       const btn = document.createElement("button");
       btn.id = "exas-v5-btn";
       btn.type = "button";
-      btn.textContent = "Profiles / Details";
+      btn.textContent = "Tayyab";
 
       const panel = document.createElement("section");
       panel.id = "exas-v5-panel";
       panel.hidden = true;
       panel.innerHTML =
-        '<h3>Cita Previa · Profiles</h3><div id="exas-info"></div><div class="exas-actions-bar"><button class="exas-action" id="exas-refresh" type="button">Detect / Refresh</button><button class="exas-action secondary" id="exas-close" type="button">Close</button></div>';
+        '<h3>Tayyab · Cita Previa</h3><div id="exas-info"></div><div class="exas-actions-bar"><button class="exas-action" id="exas-refresh" type="button">Detect / Refresh</button><button class="exas-action secondary" id="exas-close" type="button">Close</button></div>';
 
       document.body.append(btn, panel);
       btn.addEventListener("click", () => {
@@ -1219,11 +1618,18 @@
       $("exas-close").addEventListener("click", () => (panel.hidden = true));
       $("exas-refresh").addEventListener("click", () => {
         panelMsg = "";
-        applyProfile({ report: true });
+        officeSiguienteClicked = false;
+        applyProfile({ report: true, forceContact: true });
         panelHTML();
       });
     }
     updateButtonVisibility();
+  }
+
+  function isEditingPanel() {
+    const ae = document.activeElement;
+    if (!ae) return false;
+    return ["exas-bulk-input", "exas-set-offices", "exas-set-contact"].includes(ae.id);
   }
 
   async function load() {
@@ -1235,12 +1641,32 @@
         activeProfile: 0,
         prefs: null,
         lastProvince: "",
-        lastTramite: ""
+        lastTramite: "",
+        globalSettings: { offices: "", phones: [], emails: [], phone: "", email: "", autoNextOffice: true }
       });
       profiles = Array.isArray(d.profiles) ? d.profiles : [];
       if (!profiles.length && d.prefs) profiles = [{ ...d.prefs, name: "Profile 1" }];
       active = Math.min(d.activeProfile || 0, Math.max(0, profiles.length - 1));
       profile = profiles[active] || d.prefs || null;
+      const rawGs = d.globalSettings || {};
+      const migratedPhones = Array.isArray(rawGs.phones) ? [...rawGs.phones] : [];
+      const migratedEmails = Array.isArray(rawGs.emails) ? [...rawGs.emails] : [];
+      if (rawGs.phone) {
+        const dp = String(rawGs.phone).replace(/\D/g, "");
+        if (dp && !migratedPhones.includes(dp)) migratedPhones.push(dp);
+      }
+      if (rawGs.email) {
+        const de = String(rawGs.email).trim();
+        if (de && !migratedEmails.some(e => e.toLowerCase() === de.toLowerCase())) migratedEmails.push(de);
+      }
+      globalSettings = {
+        offices: rawGs.offices || "",
+        phones: migratedPhones,
+        emails: migratedEmails,
+        phone: "",
+        email: "",
+        autoNextOffice: rawGs.autoNextOffice !== false
+      };
       if (d.lastProvince) {
         lastProvince = upper(d.lastProvince);
         if (!panelProvince) panelProvince = lastProvince;
@@ -1252,7 +1678,7 @@
       addUI();
       if (autoFillEnabled) applyProfile({ report: false });
       const panel = $("exas-v5-panel");
-      if (panel && !panel.hidden && !addFormOpen && document.activeElement?.id !== "exas-bulk-input") panelHTML();
+      if (panel && !panel.hidden && !addFormOpen && !isEditingPanel()) panelHTML();
     } finally {
       busy = false;
     }
@@ -1274,7 +1700,7 @@
       panelTramite = "__ALL__";
       saveLastProvince(text);
       const panel = $("exas-v5-panel");
-      if (panel && !panel.hidden && !addFormOpen && document.activeElement?.id !== "exas-bulk-input") panelHTML();
+      if (panel && !panel.hidden && !addFormOpen && !isEditingPanel()) panelHTML();
     } else if (/tramites policia|tramite oficinas|tramite|procedimiento/.test(ctx)) {
       userPickedTramite = true;
       panelTramite = upper(text);
@@ -1319,7 +1745,7 @@
         applyProfile({ report: false });
       }
       const panel = $("exas-v5-panel");
-      if (panel && !panel.hidden && !addFormOpen && document.activeElement?.id !== "exas-bulk-input") panelHTML();
+      if (panel && !panel.hidden && !addFormOpen && !isEditingPanel()) panelHTML();
     }, 350);
   });
   mo.observe(document.documentElement, { childList: true, subtree: true });
@@ -1327,7 +1753,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (
       area === "local" &&
-      (changes.profiles || changes.activeProfile || changes.prefs || changes.lastProvince || changes.lastTramite)
+      (changes.profiles || changes.activeProfile || changes.prefs || changes.lastProvince || changes.lastTramite || changes.globalSettings)
     ) {
       load();
     }

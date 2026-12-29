@@ -5,6 +5,14 @@ let profiles = [];
 let active = 0;
 let selectedProvFilter = "__ALL__";
 let selectedTramFilter = "__ALL__";
+let globalSettings = {
+  offices: "",
+  phones: [],
+  emails: [],
+  phone: "",
+  email: "",
+  autoNextOffice: true
+};
 
 const blank = () => ({
   name: "Profile 1",
@@ -14,7 +22,9 @@ const blank = () => ({
   docType: "NIE",
   docNumber: "",
   fullName: "",
-  nationality: ""
+  nationality: "",
+  phone: "",
+  email: ""
 });
 
 const norm = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -156,7 +166,9 @@ function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
         docType,
         docNumber,
         fullName: "",
-        nationality: ""
+        nationality: "",
+        phone: "",
+        email: ""
       });
     }
 
@@ -197,7 +209,9 @@ function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
       docType: detectDocType(docVal),
       docNumber: docVal,
       fullName: nameVal,
-      nationality: natVal
+      nationality: natVal,
+      phone: "",
+      email: ""
     });
   }
   return parsed;
@@ -282,16 +296,158 @@ function getTramitesForProvince(provName) {
   return [...map.values()].sort((a, b) => a.localeCompare(b, "es"));
 }
 
+function parsePhonesAndEmails(rawText) {
+  const text = String(rawText || "");
+  const emails = [];
+  const emailSeen = new Set();
+  const emailRe = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+  (text.match(emailRe) || []).forEach(em => {
+    const clean = em.trim();
+    const key = clean.toLowerCase();
+    if (clean && !emailSeen.has(key)) {
+      emailSeen.add(key);
+      emails.push(clean);
+    }
+  });
+
+  const withoutEmails = text.replace(emailRe, " ");
+  const phones = [];
+  const phoneSeen = new Set();
+  (withoutEmails.match(/(?:\+?\d[\d\s-]{5,18}\d)/g) || []).forEach(ph => {
+    const digits = ph.replace(/\D/g, "");
+    if (digits.length >= 7 && digits.length <= 15 && !phoneSeen.has(digits)) {
+      phoneSeen.add(digits);
+      phones.push(digits);
+    }
+  });
+
+  return { phones, emails };
+}
+
+function getSavedPhones() {
+  const out = Array.isArray(globalSettings.phones) ? [...globalSettings.phones] : [];
+  const legacy = String((globalSettings.phone || "").trim()).replace(/\D/g, "");
+  if (legacy && !out.includes(legacy)) out.push(legacy);
+  return out;
+}
+
+function getSavedEmails() {
+  const out = Array.isArray(globalSettings.emails) ? [...globalSettings.emails] : [];
+  const legacy = String((globalSettings.email || "").trim());
+  if (legacy && !out.some(e => e.toLowerCase() === legacy.toLowerCase())) out.push(legacy);
+  return out;
+}
+
 function readForm() {
-  return Object.fromEntries(fields.map(k => [k, upper($(k === "name" ? "profileName" : k).value.trim())]));
+  return Object.fromEntries(
+    fields.map(k => {
+      const el = $(k === "name" ? "profileName" : k);
+      return [k, upper((el?.value || "").trim())];
+    })
+  );
 }
 
 function writeForm(p) {
   for (const k of fields) {
     const el = $(k === "name" ? "profileName" : k);
+    if (!el) continue;
     el.value = upper(p[k] ?? "");
   }
   updateValidationHints();
+}
+
+function renderContactChips() {
+  const phones = getSavedPhones();
+  const emails = getSavedEmails();
+  const countsEl = $("contactCounts");
+  const chipsEl = $("contactChips");
+  if (countsEl) {
+    countsEl.textContent = `Saved: ${phones.length} ${phones.length === 1 ? "phone" : "phones"} · ${emails.length} ${emails.length === 1 ? "email" : "emails"}`;
+  }
+  if (!chipsEl) return;
+  chipsEl.innerHTML = "";
+
+  phones.forEach((ph, i) => {
+    const span = document.createElement("span");
+    span.className = "chip";
+    span.textContent = ph + " ";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip-del";
+    btn.textContent = "×";
+    btn.title = "Remove phone";
+    btn.addEventListener("click", () => {
+      const next = getSavedPhones();
+      next.splice(i, 1);
+      globalSettings = { ...globalSettings, phones: next, phone: "" };
+      renderContactChips();
+      persist("Phone removed.", { globalSettings });
+    });
+    span.append(btn);
+    chipsEl.append(span);
+  });
+
+  emails.forEach((em, i) => {
+    const span = document.createElement("span");
+    span.className = "chip email";
+    span.textContent = em + " ";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip-del";
+    btn.textContent = "×";
+    btn.title = "Remove email";
+    btn.addEventListener("click", () => {
+      const next = getSavedEmails();
+      next.splice(i, 1);
+      globalSettings = { ...globalSettings, emails: next, email: "" };
+      renderContactChips();
+      persist("Email removed.", { globalSettings });
+    });
+    span.append(btn);
+    chipsEl.append(span);
+  });
+}
+
+function writeGlobalSettings() {
+  $("globalOffices").value = globalSettings.offices || "";
+  $("autoNextOffice").checked = globalSettings.autoNextOffice !== false;
+  renderContactChips();
+}
+
+function importContactList(raw, alsoSaveOffice = true) {
+  const parsed = parsePhonesAndEmails(raw);
+  const nextPhones = getSavedPhones();
+  const nextEmails = getSavedEmails();
+  let addedP = 0;
+  let addedE = 0;
+
+  parsed.phones.forEach(ph => {
+    if (!nextPhones.includes(ph)) {
+      nextPhones.push(ph);
+      addedP++;
+    }
+  });
+  parsed.emails.forEach(em => {
+    if (!nextEmails.some(x => x.toLowerCase() === em.toLowerCase())) {
+      nextEmails.push(em);
+      addedE++;
+    }
+  });
+
+  globalSettings = {
+    offices: alsoSaveOffice ? ($("globalOffices").value || "").trim() : globalSettings.offices,
+    phones: nextPhones,
+    emails: nextEmails,
+    phone: "",
+    email: "",
+    autoNextOffice: alsoSaveOffice ? !!$("autoNextOffice").checked : globalSettings.autoNextOffice
+  };
+  $("contactListInput").value = "";
+  renderContactChips();
+  const msg = addedP || addedE
+    ? `Saved! +${addedP} phone, +${addedE} email (${nextPhones.length} phones, ${nextEmails.length} emails total).`
+    : "Office, Phone & Email settings saved.";
+  persist(msg, { globalSettings });
 }
 
 function updateValidationHints() {
@@ -328,7 +484,7 @@ function updateValidationHints() {
   }
 }
 
-// Keep every editable profile text field uppercase as the user types.
+// Keep every editable non-email/non-phone profile text field uppercase as the user types.
 for (const id of ["profileName", "provincias", "offices", "tramites", "docNumber", "fullName", "nationality"]) {
   const el = $(id);
   el.addEventListener("input", () => {
@@ -365,7 +521,7 @@ function updateBulkPreview() {
     const k = it.provincias || "UNASSIGNED";
     counts.set(k, (counts.get(k) || 0) + 1);
   });
-  preview.textContent = `Detected ${items.length} entries (${[...counts.entries()].map(([k, v]) => `${k}: ${v}`).join(" · ")})`;
+  preview.textContent = `Ready: ${items.length} entries (${[...counts.entries()].map(([k, v]) => `${k}: ${v}`).join(" · ")})`;
   preview.className = "val-hint ok";
 }
 
@@ -396,7 +552,9 @@ function runBulkImport(raw) {
         ...profiles[existingIdx],
         ...item,
         offices: profiles[existingIdx].offices || item.offices,
-        nationality: item.nationality || profiles[existingIdx].nationality
+        nationality: item.nationality || profiles[existingIdx].nationality,
+        phone: profiles[existingIdx].phone || item.phone,
+        email: profiles[existingIdx].email || item.email
       };
       updated++;
     } else {
@@ -409,9 +567,10 @@ function runBulkImport(raw) {
   const firstTram = parsed[0].tramites || "";
   if (firstProv) selectedProvFilter = firstProv;
   if (firstTram) selectedTramFilter = firstTram;
-  active = parsed.length === 1
-    ? profiles.findIndex(x => upper(x.docNumber).replace(/\s+/g, "") === upper(parsed[0].docNumber).replace(/\s+/g, ""))
-    : 0;
+  active =
+    parsed.length === 1
+      ? profiles.findIndex(x => upper(x.docNumber).replace(/\s+/g, "") === upper(parsed[0].docNumber).replace(/\s+/g, ""))
+      : 0;
   if (active < 0) active = 0;
 
   $("bulkInput").value = "";
@@ -436,6 +595,20 @@ $("bulkInput").addEventListener("paste", ev => {
   }
 });
 $("bulkImport").addEventListener("click", () => runBulkImport($("bulkInput").value));
+
+$("contactListInput").addEventListener("paste", ev => {
+  const pasted = ev.clipboardData?.getData("text") || "";
+  if (!pasted.trim()) return;
+  const test = parsePhonesAndEmails(pasted);
+  if (test.phones.length || test.emails.length) {
+    ev.preventDefault();
+    importContactList(pasted, true);
+  }
+});
+
+$("saveSettings").addEventListener("click", () => {
+  importContactList($("contactListInput").value, true);
+});
 
 function render() {
   const provFilterEl = $("provinceFilter");
@@ -535,6 +708,7 @@ function render() {
     selectEl.value = String(active);
   }
   writeForm(profiles[active] || blank());
+  writeGlobalSettings();
 }
 
 function persist(msg, extra = {}) {
@@ -543,22 +717,66 @@ function persist(msg, extra = {}) {
   });
 }
 
-chrome.storage.local.get({ profiles: [], activeProfile: 0, prefs: null, lastProvince: "", lastTramite: "" }, d => {
-  profiles = Array.isArray(d.profiles) ? d.profiles : [];
-  if (!profiles.length && d.prefs) {
-    profiles = [{ ...blank(), ...d.prefs, name: "Profile 1" }];
+chrome.storage.local.get(
+  {
+    profiles: [],
+    activeProfile: 0,
+    prefs: null,
+    lastProvince: "",
+    lastTramite: "",
+    globalSettings: { offices: "", phones: [], emails: [], phone: "", email: "", autoNextOffice: true }
+  },
+  d => {
+    profiles = Array.isArray(d.profiles) ? d.profiles : [];
+    if (!profiles.length && d.prefs) {
+      profiles = [{ ...blank(), ...d.prefs, name: "Profile 1" }];
+    }
+    if (!profiles.length) profiles = [blank()];
+    active = Math.min(d.activeProfile || 0, profiles.length - 1);
+    const rawGs = d.globalSettings || {};
+    const migratedPhones = Array.isArray(rawGs.phones) ? [...rawGs.phones] : [];
+    const migratedEmails = Array.isArray(rawGs.emails) ? [...rawGs.emails] : [];
+    if (rawGs.phone) {
+      const dp = String(rawGs.phone).replace(/\D/g, "");
+      if (dp && !migratedPhones.includes(dp)) migratedPhones.push(dp);
+    }
+    if (rawGs.email) {
+      const de = String(rawGs.email).trim();
+      if (de && !migratedEmails.some(e => e.toLowerCase() === de.toLowerCase())) migratedEmails.push(de);
+    }
+    globalSettings = {
+      offices: rawGs.offices || "",
+      phones: migratedPhones,
+      emails: migratedEmails,
+      phone: "",
+      email: "",
+      autoNextOffice: rawGs.autoNextOffice !== false
+    };
+    if (d.lastProvince) {
+      const matchProv = getAllProvinces().find(pr => fuzzyMatch(pr, d.lastProvince));
+      if (matchProv) selectedProvFilter = matchProv;
+    }
+    if (d.lastTramite) {
+      const matchTram = getTramitesForProvince(selectedProvFilter).find(tr => fuzzyMatch(tr, d.lastTramite));
+      if (matchTram) selectedTramFilter = matchTram;
+    }
+    render();
   }
-  if (!profiles.length) profiles = [blank()];
-  active = Math.min(d.activeProfile || 0, profiles.length - 1);
-  if (d.lastProvince) {
-    const matchProv = getAllProvinces().find(pr => fuzzyMatch(pr, d.lastProvince));
-    if (matchProv) selectedProvFilter = matchProv;
+);
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.globalSettings?.newValue) {
+    const rawGs = changes.globalSettings.newValue;
+    globalSettings = {
+      offices: rawGs.offices || "",
+      phones: Array.isArray(rawGs.phones) ? [...rawGs.phones] : [],
+      emails: Array.isArray(rawGs.emails) ? [...rawGs.emails] : [],
+      phone: "",
+      email: "",
+      autoNextOffice: rawGs.autoNextOffice !== false
+    };
+    writeGlobalSettings();
   }
-  if (d.lastTramite) {
-    const matchTram = getTramitesForProvince(selectedProvFilter).find(tr => fuzzyMatch(tr, d.lastTramite));
-    if (matchTram) selectedTramFilter = matchTram;
-  }
-  render();
 });
 
 $("provinceFilter").addEventListener("change", () => {
@@ -616,7 +834,9 @@ $("addSameProv").addEventListener("click", () => {
     docType: current.docType || "NIE",
     docNumber: "",
     fullName: "",
-    nationality: current.nationality
+    nationality: current.nationality,
+    phone: current.phone,
+    email: current.email
   });
   active = profiles.length - 1;
   if (firstProv !== "PROVINCE") selectedProvFilter = upper(firstProv);
@@ -660,5 +880,5 @@ $("save").addEventListener("click", () => {
   if (firstProv) extra.lastProvince = firstProv;
   if (firstTram) extra.lastTramite = firstTram;
   render();
-  persist("Profile saved on this device.", extra);
+  persist("Profile saved.", extra);
 });
