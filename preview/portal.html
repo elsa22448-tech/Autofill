@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cita Previa Extranjería (Simulated)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #f5f7fb;
+      color: #172033;
+      font: 14px system-ui, Arial, sans-serif;
+    }
+    .portal-box {
+      max-width: 640px;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+    }
+    .portal-banner {
+      background: #12345a;
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .portal-banner h2 { margin: 0; font-size: 16px; }
+    .portal-banner p { margin: 4px 0 0; font-size: 12px; color: #d8e4f2; }
+    label.field-label {
+      display: block;
+      font-weight: 700;
+      margin: 14px 0 6px;
+      color: #1e293b;
+    }
+    select, input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #94a3b8;
+      border-radius: 6px;
+      font: 14px system-ui;
+      background: #fff;
+      color: #172033;
+    }
+    .radios {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin: 8px 0 10px;
+    }
+    .radios label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .portal-nav {
+      display: flex;
+      gap: 8px;
+      margin-top: 20px;
+    }
+    .portal-nav button {
+      border: 0;
+      border-radius: 7px;
+      padding: 10px 16px;
+      background: #145aa0;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .portal-nav button.secondary {
+      background: #e2e8f0;
+      color: #172033;
+    }
+    .note {
+      margin-top: 14px;
+      padding: 10px 12px;
+      background: #eef4fb;
+      border-radius: 7px;
+      font-size: 12px;
+      color: #334155;
+      line-height: 1.45;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="portal-box">
+    <div class="portal-banner">
+      <h2>Cita Previa Extranjería</h2>
+      <p>Simulated portal form for testing the floating <strong>Profiles / Details</strong> button</p>
+    </div>
+
+    <!-- Step 1: Province -->
+    <section id="step-province" class="hidden">
+      <h3>Provincias disponibles</h3>
+      <label class="field-label" for="form">Selecciona Provincia</label>
+      <select id="form" name="provincia">
+        <option value="">Selecciona provincia...</option>
+        <option value="alicante">Alicante</option>
+        <option value="barcelona">Barcelona</option>
+        <option value="cadiz">Cádiz</option>
+        <option value="madrid">Madrid</option>
+        <option value="malaga">Málaga</option>
+        <option value="valencia">Valencia</option>
+      </select>
+      <div class="portal-nav">
+        <button type="button" id="goProcedure">Aceptar (Go to Procedure)</button>
+        <button type="button" class="secondary" id="goApplicantFromProv">Skip to Applicant / NIE Page</button>
+      </div>
+      <div class="note">
+        Select a province here (or inside the floating <strong>Profiles / Details</strong> button on the bottom-right). All NIE &amp; Name entries saved under that province will appear inside the panel.
+      </div>
+    </section>
+
+    <!-- Step 2: Procedure -->
+    <section id="step-procedure" class="hidden">
+      <h3>Selecciona oficina y trámite</h3>
+      <label class="field-label" for="sede">Selecciona oficina</label>
+      <select id="sede" name="oficina">
+        <option value="">Cualquier oficina</option>
+        <option value="cnp-barcelona">CNP Barcelona</option>
+        <option value="cnp-madrid">CNP Madrid</option>
+        <option value="cnp-alicante">CNP Alicante</option>
+      </select>
+
+      <label class="field-label" for="tramiteGrupo0">Trámites oficinas de extranjería</label>
+      <select id="tramiteGrupo0" name="tramiteOficinas">
+        <option value="">Despliega para ver trámites...</option>
+        <option value="arraigo">AUTORIZACIÓN DE RESIDENCIA</option>
+        <option value="renovacion">RENOVACIÓN DE RESIDENCIA</option>
+      </select>
+
+      <label class="field-label" for="tramiteGrupo1">Trámites Policía Nacional</label>
+      <select id="tramiteGrupo1" name="tramitesPolicia">
+        <option value="">Despliega para ver trámites...</option>
+        <option value="tie">POLICÍA-RECOGIDA DE LA TIE</option>
+        <option value="huellas">POLICÍA-TOMA DE HUELLAS</option>
+      </select>
+
+      <div class="portal-nav">
+        <button type="button" class="secondary" id="backProvince">Back to Provincia</button>
+        <button type="button" id="goApplicant">Aceptar (Go to Applicant / NIE)</button>
+      </div>
+      <div class="note">
+        Notice the floating <strong>Profiles / Details</strong> button is intentionally hidden on the Procedure page, matching the original extension behavior.
+      </div>
+    </section>
+
+    <!-- Step 3: Applicant / NIE -->
+    <section id="step-applicant" class="hidden">
+      <h3>Por favor, introduce los siguientes datos del solicitante</h3>
+
+      <label class="field-label">Tipo de documento</label>
+      <div class="radios">
+        <label><input type="radio" name="rdbTipoDoc" value="NIE" checked> N.I.E.</label>
+        <label><input type="radio" name="rdbTipoDoc" value="DNI"> D.N.I.</label>
+        <label><input type="radio" name="rdbTipoDoc" value="PASAPORTE"> PASAPORTE</label>
+      </div>
+
+      <label class="field-label" for="txtIdCitado">Número de documento (NIE / DNI / Pasaporte)</label>
+      <input type="text" id="txtIdCitado" name="txtIdCitado" placeholder="e.g. Z2132963V">
+
+      <label class="field-label" for="txtDesCitado">Nombre y apellidos</label>
+      <input type="text" id="txtDesCitado" name="txtDesCitado" placeholder="NAME AND SURNAMES">
+
+      <label class="field-label" for="txtPaisNac">País de nacionalidad</label>
+      <select id="txtPaisNac" name="pais de nacionalidad">
+        <option value="">Selecciona país...</option>
+        <option value="ARGENTINA">ARGENTINA</option>
+        <option value="COLOMBIA">COLOMBIA</option>
+        <option value="INDIA">INDIA</option>
+        <option value="MARRUECOS">MARRUECOS</option>
+        <option value="PAKISTAN">PAKISTAN</option>
+        <option value="VENEZUELA">VENEZUELA</option>
+      </select>
+
+      <div class="portal-nav">
+        <button type="button" class="secondary" id="backProvinceFromApp">Back to Provincia</button>
+      </div>
+      <div class="note">
+        Click <strong>Profiles / Details</strong> on the bottom-right. It automatically shows all NIE &amp; Name entries for the selected Provincia. Tap any entry to fill the fields above immediately.
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const step = params.get("step") || "province";
+    const section = document.getElementById("step-" + step) || document.getElementById("step-province");
+    section.classList.remove("hidden");
+
+    const nav = target => {
+      window.parent.postMessage({ type: "EXAS_NAVIGATE_STEP", step: target }, "*");
+    };
+    document.getElementById("goProcedure")?.addEventListener("click", () => nav("procedure"));
+    document.getElementById("goApplicantFromProv")?.addEventListener("click", () => nav("applicant"));
+    document.getElementById("backProvince")?.addEventListener("click", () => nav("province"));
+    document.getElementById("goApplicant")?.addEventListener("click", () => nav("applicant"));
+    document.getElementById("backProvinceFromApp")?.addEventListener("click", () => nav("province"));
+  </script>
+  <script src="/preview/chrome-shim.js"></script>
+  <script src="/content.js"></script>
+</body>
+</html>

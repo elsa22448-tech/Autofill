@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Cita Previa Extranjer\u00eda \u2013 Validated Document & Name Profiles",
-  "version": "9.0.0",
-  "description": "Validates NIE/DNI/passport formats and fills human names only.",
+  "name": "Cita Previa Extranjería – Validated Document & Name Profiles",
+  "version": "9.1.0",
+  "description": "Groups multiple NIE/DNI/passport and name entries by provincia with one-tap filling.",
   "permissions": [
     "storage"
   ],
@@ -11,7 +11,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Extranjer\u00eda Auto Select",
+    "default_title": "Extranjería Auto Select",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

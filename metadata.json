@@ -1,0 +1,6 @@
+{
+  "name": "Extranjería Auto Select",
+  "description": "Provincia-grouped multi-profile helper and interactive preview for the Cita Previa Extranjería Chrome extension.",
+  "requestFramePermissions": [],
+  "capabilities": []
+}

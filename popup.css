@@ -1,1 +1,21 @@
-*{box-sizing:border-box}body{margin:0;width:380px;background:#f5f7fb;color:#172033;font:14px system-ui,Arial}header{display:flex;align-items:center;gap:12px;padding:15px;background:#12345a;color:#fff}.logo{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#e5ad34;color:#12345a;font-weight:900}h1{font-size:16px;margin:0}header p{font-size:11px;color:#d8e4f2;margin:3px 0 0}main{padding:13px;max-height:650px;overflow:auto}label{display:block;font-weight:650;margin:10px 0 4px}input,select,textarea{display:block;width:100%;margin-top:5px;padding:9px;border:1px solid #c8d1df;border-radius:8px;background:#fff;color:#172033;font:13px system-ui}textarea{min-height:52px;resize:vertical}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.actions{display:flex;gap:8px;margin-top:9px}button{border:0;border-radius:8px;padding:10px 12px;background:#145aa0;color:#fff;font-weight:700;flex:1}.secondary{background:#e2e8f0;color:#24364b}.danger{background:#f4e4e4;color:#963333}.hint,.foot{font-size:11px;line-height:1.45;color:#64748b}.hint{background:#e9f1fb;padding:9px;border-radius:8px}#status{min-height:18px;color:#17633a;font-size:12px;margin-top:8px}
+*{box-sizing:border-box}
+body{margin:0;width:380px;background:#f5f7fb;color:#172033;font:14px system-ui,Arial}
+header{display:flex;align-items:center;gap:12px;padding:15px;background:#12345a;color:#fff}
+.logo{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#e5ad34;color:#12345a;font-weight:900}
+h1{font-size:16px;margin:0}
+header p{font-size:11px;color:#d8e4f2;margin:3px 0 0}
+main{padding:13px;max-height:650px;overflow:auto}
+label{display:block;font-weight:650;margin:10px 0 4px}
+input,select,textarea{display:block;width:100%;margin-top:5px;padding:9px;border:1px solid #c8d1df;border-radius:8px;background:#fff;color:#172033;font:13px system-ui}
+textarea{min-height:52px;resize:vertical}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.actions{display:flex;gap:8px;margin-top:9px}
+button{border:0;border-radius:8px;padding:10px 12px;background:#145aa0;color:#fff;font-weight:700;flex:1;cursor:pointer}
+.secondary{background:#e2e8f0;color:#24364b}
+.danger{background:#f4e4e4;color:#963333}
+.hint,.foot{font-size:11px;line-height:1.45;color:#64748b}
+.hint{background:#e9f1fb;padding:9px;border-radius:8px}
+.val-hint{font-size:11px;margin-top:3px;min-height:14px}
+.val-hint.ok{color:#17633a}
+.val-hint.err{color:#b91c1c;font-weight:600}
+#status{min-height:18px;color:#17633a;font-size:12px;margin-top:8px}

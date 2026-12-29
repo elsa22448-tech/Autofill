@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Extranjería Auto Select – Interactive Preview</title>
+  <meta name="description" content="Provincia-grouped multi-profile helper and interactive preview for the Cita Previa Extranjería Chrome extension.">
+  <meta property="og:title" content="Extranjería Auto Select">
+  <meta property="og:description" content="Provincia-grouped multi-profile helper and interactive preview for the Cita Previa Extranjería Chrome extension.">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #e9eff7;
+      color: #172033;
+      font: 14px system-ui, -apple-system, Arial, sans-serif;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 18px;
+      background: #12345a;
+      color: #fff;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: #e5ad34;
+      color: #12345a;
+      font-weight: 900;
+      font-size: 14px;
+    }
+    .brand h1 { margin: 0; font-size: 16px; }
+    .brand p { margin: 2px 0 0; font-size: 11px; color: #d8e4f2; }
+    .step-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .step-btn {
+      border: 1px solid rgba(255,255,255,.3);
+      background: rgba(255,255,255,.1);
+      color: #fff;
+      padding: 7px 12px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .step-btn.active {
+      background: #e5ad34;
+      color: #12345a;
+      border-color: #e5ad34;
+    }
+    .workspace {
+      display: grid;
+      grid-template-columns: 396px minmax(0, 1fr);
+      gap: 16px;
+      padding: 16px;
+      min-height: calc(100vh - 64px);
+      align-items: start;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #c8d1df;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 3px 14px rgba(18, 52, 90, 0.08);
+    }
+    .card-head {
+      padding: 9px 13px;
+      background: #f5f7fb;
+      border-bottom: 1px solid #d9e2ec;
+      font-size: 12px;
+      font-weight: 700;
+      color: #12345a;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .card-head small { font-weight: 400; color: #64748b; }
+    iframe {
+      display: block;
+      width: 100%;
+      border: 0;
+      background: #fff;
+    }
+    #popupFrame {
+      height: 700px;
+      max-width: 396px;
+    }
+    #portalFrame {
+      height: 700px;
+    }
+    @media (max-width: 900px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      #popupFrame {
+        max-width: 100%;
+        height: 580px;
+      }
+      #portalFrame {
+        height: 640px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">EX</div>
+      <div>
+        <h1>Extranjería Auto Select · V9.1</h1>
+        <p>Interactive preview of the Chrome extension popup and floating page panel</p>
+      </div>
+    </div>
+    <nav class="step-bar" aria-label="Simulated portal page">
+      <button type="button" class="step-btn active" data-step="province">1. Provincia Page</button>
+      <button type="button" class="step-btn" data-step="procedure">2. Procedure Page</button>
+      <button type="button" class="step-btn" data-step="applicant">3. Applicant / NIE Page</button>
+    </nav>
+  </header>
+
+  <main class="workspace">
+    <section class="card">
+      <div class="card-head">
+        <span>Extension Popup</span>
+        <small>popup.html + popup.js</small>
+      </div>
+      <iframe id="popupFrame" src="/__preview__/popup.html" title="Extension Popup"></iframe>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span>Simulated Cita Previa Page</span>
+        <small>Runs real content.js</small>
+      </div>
+      <iframe id="portalFrame" src="/__preview__/portal.html?step=province" title="Simulated Cita Previa Portal"></iframe>
+    </section>
+  </main>
+
+  <script>
+    const popupFrame = document.getElementById("popupFrame");
+    const portalFrame = document.getElementById("portalFrame");
+    const stepButtons = [...document.querySelectorAll(".step-btn")];
+
+    stepButtons.forEach(btn => {
+      btn.addEventListener("click", () => {
+        const step = btn.dataset.step;
+        stepButtons.forEach(b => b.classList.toggle("active", b === btn));
+        portalFrame.src = "/__preview__/portal.html?step=" + encodeURIComponent(step);
+      });
+    });
+
+    // Relay storage updates between the popup iframe and the simulated portal iframe.
+    window.addEventListener("message", ev => {
+      if (ev.data?.type === "EXAS_STORAGE_CHANGED") {
+        [popupFrame, portalFrame].forEach(frame => {
+          if (frame.contentWindow && frame.contentWindow !== ev.source) {
+            frame.contentWindow.postMessage(ev.data, "*");
+          }
+        });
+      }
+      if (ev.data?.type === "EXAS_NAVIGATE_STEP" && ev.data.step) {
+        const step = ev.data.step;
+        stepButtons.forEach(b => b.classList.toggle("active", b.dataset.step === step));
+        portalFrame.src = "/__preview__/portal.html?step=" + encodeURIComponent(step);
+      }
+    });
+  </script>
+</body>
+</html>
