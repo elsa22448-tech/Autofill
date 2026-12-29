@@ -2,11 +2,11 @@ Tayyab · Cita Previa Extranjería – V9.1
 
 Features:
 - Compact floating button on the page labeled "Tayyab".
-- Quick Paste Data field (always visible in both popup and floating panel): paste `Provincia,Tramite,NIE,Name` (with or without newlines) to automatically split and save all entries immediately.
+- Quick Paste Data field (always visible in both popup and floating panel): paste `Provincia,Tramite,NIE,Name` (plus optional `Año nacimiento` and `Fecha caducidad`, with or without newlines) to automatically split and save all entries immediately.
 - Button-based navigation in the panel:
   1. Tap a Provincia button (e.g., BARCELONA, ALICANTE, ALMERIA, NAVARRA).
   2. Tap a Trámite button saved under that Provincia.
-  3. All saved applicants appear with radio buttons — tap any entry to select and fill Document Type, Document Number, Full Name, and Nationality.
+  3. All saved applicants appear with radio buttons — tap any entry to select and fill Document Type, Document Number, Full Name, Año de nacimiento (aaaa), Fecha de Caducidad de tu tarjeta actual (dd/mm/aaaa), and Nationality.
 - Preferred Office auto-selection (after Solicitar Cita):
   - Enter office names in priority order (e.g. `rambla, igualada, vilafranca, vilanova, cualquier`).
   - Matches any listed office in priority order; if none match and `cualquier` is listed, picks any available office. Without `cualquier`, it waits.

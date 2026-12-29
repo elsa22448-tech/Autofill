@@ -1,4 +1,4 @@
-const fields = ["name", "provincias", "offices", "tramites", "docType", "docNumber", "fullName", "nationality"];
+const fields = ["name", "provincias", "offices", "tramites", "docType", "docNumber", "fullName", "birthYear", "cardExpiry", "nationality"];
 const $ = id => document.getElementById(id);
 
 let profiles = [];
@@ -22,6 +22,8 @@ const blank = () => ({
   docType: "NIE",
   docNumber: "",
   fullName: "",
+  birthYear: "",
+  cardExpiry: "",
   nationality: "",
   phone: "",
   email: ""
@@ -78,13 +80,54 @@ function detectDocType(docNum) {
   return "PASAPORTE";
 }
 
+function normalizeYear(raw) {
+  const d = String(raw || "").replace(/\D/g, "");
+  return /^(?:19|20)\d{2}$/.test(d) ? d : "";
+}
+
+function normalizeExpiry(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  let m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+  if (m) return `${m[3].padStart(2, "0")}/${m[2].padStart(2, "0")}/${m[1]}`;
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (m) return `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}/${m[3]}`;
+  const d = s.replace(/\D/g, "");
+  if (d.length === 8) return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+  return s;
+}
+
+function validExpiry(raw) {
+  const n = normalizeExpiry(raw);
+  const m = n.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return false;
+  const day = Number(m[1]);
+  const mon = Number(m[2]);
+  const yr = Number(m[3]);
+  return day >= 1 && day <= 31 && mon >= 1 && mon <= 12 && yr >= 1990 && yr <= 2100;
+}
+
+function assignTailExtras(rec, extras) {
+  (extras || []).forEach(val => {
+    const clean = String(val || "").trim();
+    if (!clean) return;
+    if (!rec.birthYear && /^(?:19|20)\d{2}$/.test(clean)) {
+      rec.birthYear = clean;
+    } else if (!rec.cardExpiry && validExpiry(clean)) {
+      rec.cardExpiry = normalizeExpiry(clean);
+    } else if (!rec.nationality) {
+      rec.nationality = upper(clean);
+    }
+  });
+}
+
 function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
   let text = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
   if (!text) return [];
   text = text.replace(/\t+/g, ",");
   if (!text.includes(",") && text.includes(";")) text = text.replace(/;/g, ",");
   text = text.replace(
-    /^\s*provincia\s*,\s*tr[aá]mite\s*,\s*(?:nie|dni|doc(?:ument)?|document\s*number|pasaporte)\s*,\s*(?:full\s*)?(?:name|nombre)(?:\s*,\s*(?:nationality|nacionalidad|pa[ií]s))?\s*/i,
+    /^\s*provincia\s*,\s*tr[aá]mite\s*,\s*(?:nie|dni|doc(?:ument)?|document\s*number|pasaporte)\s*,\s*(?:full\s*)?(?:name|nombre)(?:\s*,\s*(?:nacimiento|birth\s*year|a[ñn]o|caducidad|expiry|nationality|nacionalidad|pa[ií]s))*\s*/i,
     ""
   );
 
@@ -104,7 +147,7 @@ function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
       const between = text.slice(segStart, m.index).trim();
 
       let prevName = "";
-      let prevNat = "";
+      let prevExtras = [];
       let thisProv = "";
       let thisTram = "";
 
@@ -122,7 +165,7 @@ function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
         const nextPrefix = between.slice(nlIdx + 1).trim();
         const prevParts = prevTail.split(",").map(s => s.trim()).filter(Boolean);
         prevName = prevParts[0] || "";
-        prevNat = prevParts[1] || "";
+        prevExtras = prevParts.slice(1);
         const nextParts = nextPrefix.split(",").map(s => s.trim()).filter(Boolean);
         if (nextParts.length >= 2) {
           thisProv = upper(nextParts[nextParts.length - 2]);
@@ -136,6 +179,7 @@ function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
           prevName = parts[0];
           thisProv = upper(parts[parts.length - 2]);
           thisTram = upper(parts[parts.length - 1]);
+          prevExtras = parts.slice(1, -2);
         } else if (parts.length === 2) {
           thisTram = upper(parts[1]);
           const split = splitTrailingProvince(parts[0]);
@@ -150,7 +194,7 @@ function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
         const prev = results[results.length - 1];
         prev.fullName = upper(prevName.trim());
         prev.name = prev.fullName || `${prev.provincias} ${prev.docNumber}`;
-        if (prevNat) prev.nationality = upper(prevNat.trim());
+        assignTailExtras(prev, prevExtras);
       }
 
       const resolvedProv = thisProv || currentProv;
@@ -167,6 +211,8 @@ function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
         docNumber,
         fullName: "",
         nationality: "",
+        birthYear: "",
+        cardExpiry: "",
         phone: "",
         email: ""
       });
@@ -180,7 +226,7 @@ function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
       const lastRec = results[results.length - 1];
       lastRec.fullName = upper(tailParts[0] || "");
       lastRec.name = lastRec.fullName || `${lastRec.provincias} ${lastRec.docNumber}`;
-      if (tailParts[1]) lastRec.nationality = upper(tailParts[1]);
+      assignTailExtras(lastRec, tailParts.slice(1));
     }
     return results.filter(r => r.docNumber);
   }
@@ -197,11 +243,10 @@ function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
     const tVal = upper(parts[1] || lastT);
     const docVal = upper(parts[2] || "").replace(/\s+/g, "");
     const nameVal = upper(parts[3] || "");
-    const natVal = upper(parts[4] || "");
     if (!docVal && !nameVal) continue;
     if (pVal) lastP = pVal;
     if (tVal) lastT = tVal;
-    parsed.push({
+    const rec = {
       name: nameVal || `${pVal} ${docVal}`,
       provincias: pVal,
       offices: "",
@@ -209,10 +254,14 @@ function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
       docType: detectDocType(docVal),
       docNumber: docVal,
       fullName: nameVal,
-      nationality: natVal,
+      nationality: "",
+      birthYear: "",
+      cardExpiry: "",
       phone: "",
       email: ""
-    });
+    };
+    assignTailExtras(rec, parts.slice(4));
+    parsed.push(rec);
   }
   return parsed;
 }
@@ -482,10 +531,27 @@ function updateValidationHints() {
     nameHint.textContent = "Use at least 2 letter words (no numbers or admin/province labels).";
     nameHint.className = "val-hint err";
   }
+
+  const dateHint = $("dateHint");
+  if (dateHint) {
+    const msgs = [];
+    if (current.birthYear && !normalizeYear(current.birthYear)) msgs.push("Birth year: 4 digits (e.g. 1992)");
+    if (current.cardExpiry && !validExpiry(current.cardExpiry)) msgs.push("Expiry: dd/mm/aaaa (e.g. 15/08/2026)");
+    if (msgs.length) {
+      dateHint.textContent = msgs.join(" · ");
+      dateHint.className = "val-hint err";
+    } else if (current.birthYear || current.cardExpiry) {
+      dateHint.textContent = "Birth year / expiry format looks good.";
+      dateHint.className = "val-hint ok";
+    } else {
+      dateHint.textContent = "";
+      dateHint.className = "val-hint";
+    }
+  }
 }
 
 // Keep every editable non-email/non-phone profile text field uppercase as the user types.
-for (const id of ["profileName", "provincias", "offices", "tramites", "docNumber", "fullName", "nationality"]) {
+for (const id of ["profileName", "provincias", "offices", "tramites", "docNumber", "fullName", "birthYear", "cardExpiry", "nationality"]) {
   const el = $(id);
   el.addEventListener("input", () => {
     const a = el.selectionStart;
@@ -553,6 +619,8 @@ function runBulkImport(raw) {
         ...item,
         offices: profiles[existingIdx].offices || item.offices,
         nationality: item.nationality || profiles[existingIdx].nationality,
+        birthYear: item.birthYear || profiles[existingIdx].birthYear || "",
+        cardExpiry: item.cardExpiry || profiles[existingIdx].cardExpiry || "",
         phone: profiles[existingIdx].phone || item.phone,
         email: profiles[existingIdx].email || item.email
       };
@@ -873,6 +941,9 @@ $("delete").addEventListener("click", () => {
 
 $("save").addEventListener("click", () => {
   const data = readForm();
+  if (data.cardExpiry && validExpiry(data.cardExpiry)) {
+    data.cardExpiry = normalizeExpiry(data.cardExpiry);
+  }
   profiles[active] = data;
   const firstProv = getProfileProvinces(data)[0] || "";
   const firstTram = getProfileTramites(data)[0] || "";

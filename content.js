@@ -63,13 +63,58 @@
     return "PASAPORTE";
   }
 
+  function normalizeYear(raw) {
+    const d = String(raw || "").replace(/\D/g, "");
+    if (/^(?:19|20)\d{2}$/.test(d)) return d;
+    return "";
+  }
+
+  function normalizeExpiry(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    // YYYY-MM-DD -> DD/MM/YYYY
+    let m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+    if (m) return `${m[3].padStart(2, "0")}/${m[2].padStart(2, "0")}/${m[1]}`;
+    // DD/MM/YYYY or DD-MM-YYYY
+    m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (m) return `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}/${m[3]}`;
+    // DDMMYYYY
+    const d = s.replace(/\D/g, "");
+    if (d.length === 8) return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+    return s;
+  }
+
+  function validExpiry(raw) {
+    const n = normalizeExpiry(raw);
+    const m = n.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!m) return false;
+    const day = Number(m[1]);
+    const mon = Number(m[2]);
+    const yr = Number(m[3]);
+    return day >= 1 && day <= 31 && mon >= 1 && mon <= 12 && yr >= 1990 && yr <= 2100;
+  }
+
+  function assignTailExtras(rec, extras) {
+    (extras || []).forEach(val => {
+      const clean = String(val || "").trim();
+      if (!clean) return;
+      if (!rec.birthYear && /^(?:19|20)\d{2}$/.test(clean)) {
+        rec.birthYear = clean;
+      } else if (!rec.cardExpiry && validExpiry(clean)) {
+        rec.cardExpiry = normalizeExpiry(clean);
+      } else if (!rec.nationality) {
+        rec.nationality = upper(clean);
+      }
+    });
+  }
+
   function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
     let text = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
     if (!text) return [];
     text = text.replace(/\t+/g, ",");
     if (!text.includes(",") && text.includes(";")) text = text.replace(/;/g, ",");
     text = text.replace(
-      /^\s*provincia\s*,\s*tr[aá]mite\s*,\s*(?:nie|dni|doc(?:ument)?|document\s*number|pasaporte)\s*,\s*(?:full\s*)?(?:name|nombre)(?:\s*,\s*(?:nationality|nacionalidad|pa[ií]s))?\s*/i,
+      /^\s*provincia\s*,\s*tr[aá]mite\s*,\s*(?:nie|dni|doc(?:ument)?|document\s*number|pasaporte)\s*,\s*(?:full\s*)?(?:name|nombre)(?:\s*,\s*(?:nacimiento|birth\s*year|a[ñn]o|caducidad|expiry|nationality|nacionalidad|pa[ií]s))*\s*/i,
       ""
     );
 
@@ -89,7 +134,7 @@
         const between = text.slice(segStart, m.index).trim();
 
         let prevName = "";
-        let prevNat = "";
+        let prevExtras = [];
         let thisProv = "";
         let thisTram = "";
 
@@ -107,7 +152,7 @@
           const nextPrefix = between.slice(nlIdx + 1).trim();
           const prevParts = prevTail.split(",").map(s => s.trim()).filter(Boolean);
           prevName = prevParts[0] || "";
-          prevNat = prevParts[1] || "";
+          prevExtras = prevParts.slice(1);
           const nextParts = nextPrefix.split(",").map(s => s.trim()).filter(Boolean);
           if (nextParts.length >= 2) {
             thisProv = upper(nextParts[nextParts.length - 2]);
@@ -121,6 +166,7 @@
             prevName = parts[0];
             thisProv = upper(parts[parts.length - 2]);
             thisTram = upper(parts[parts.length - 1]);
+            prevExtras = parts.slice(1, -2);
           } else if (parts.length === 2) {
             thisTram = upper(parts[1]);
             const split = splitTrailingProvince(parts[0]);
@@ -135,7 +181,7 @@
           const prev = results[results.length - 1];
           prev.fullName = upper(prevName.trim());
           prev.name = prev.fullName || `${prev.provincias} ${prev.docNumber}`;
-          if (prevNat) prev.nationality = upper(prevNat.trim());
+          assignTailExtras(prev, prevExtras);
         }
 
         const resolvedProv = thisProv || currentProv;
@@ -152,6 +198,8 @@
           docNumber,
           fullName: "",
           nationality: "",
+          birthYear: "",
+          cardExpiry: "",
           phone: "",
           email: ""
         });
@@ -165,7 +213,7 @@
         const lastRec = results[results.length - 1];
         lastRec.fullName = upper(tailParts[0] || "");
         lastRec.name = lastRec.fullName || `${lastRec.provincias} ${lastRec.docNumber}`;
-        if (tailParts[1]) lastRec.nationality = upper(tailParts[1]);
+        assignTailExtras(lastRec, tailParts.slice(1));
       }
 
       return results.filter(r => r.docNumber);
@@ -183,11 +231,10 @@
       const tVal = upper(parts[1] || lastT);
       const docVal = upper(parts[2] || "").replace(/\s+/g, "");
       const nameVal = upper(parts[3] || "");
-      const natVal = upper(parts[4] || "");
       if (!docVal && !nameVal) continue;
       if (pVal) lastP = pVal;
       if (tVal) lastT = tVal;
-      parsed.push({
+      const rec = {
         name: nameVal || `${pVal} ${docVal}`,
         provincias: pVal,
         offices: "",
@@ -195,10 +242,14 @@
         docType: detectDocType(docVal),
         docNumber: docVal,
         fullName: nameVal,
-        nationality: natVal,
+        nationality: "",
+        birthYear: "",
+        cardExpiry: "",
         phone: "",
         email: ""
-      });
+      };
+      assignTailExtras(rec, parts.slice(4));
+      parsed.push(rec);
     }
     return parsed;
   }
@@ -473,7 +524,7 @@
     const chosen = radios.find(r => r.checked);
     const textInputs = [...document.querySelectorAll('input:not([type]),input[type="text"],input[type="tel"]')]
       .filter(e => visible(e) && !e.disabled && !e.readOnly && !e.closest("#exas-v5-panel"));
-    const nonName = textInputs.filter(e => !context(e).includes("nombre y apellidos"));
+    const nonName = textInputs.filter(e => !/nombre y apellidos|ano de nacimiento|anio de nacimiento|nacimiento|caducidad|fecha de caducidad|tarjeta actual|anno|fecha/.test(context(e)));
 
     const explicit = nonName.find(e => /nie|dni|pasaporte|documento|numero/.test(context(e)));
     if (explicit) return explicit;
@@ -909,6 +960,33 @@
         last.nationality = n;
         notes.push(`Nationality: ${n}`);
       }
+
+      // Año de nacimiento (aaaa)
+      const byVal = normalizeYear(profile.birthYear);
+      if (byVal) {
+        const yearInput = findByContext(["ano de nacimiento", "anio de nacimiento", "nacimiento", "anno"]);
+        if (yearInput) {
+          setField(yearInput, byVal, true);
+          last.birthYear = byVal;
+          notes.push(`Birth: ${byVal}`);
+        }
+      }
+
+      // Fecha de Caducidad de tu tarjeta actual (dd/mm/aaaa)
+      const expRaw = String(profile.cardExpiry || "").trim();
+      if (expRaw && validExpiry(expRaw)) {
+        const expNorm = normalizeExpiry(expRaw);
+        const expInput = findByContext(["fecha de caducidad", "caducidad de tu tarjeta", "caducidad", "tarjeta actual", "fecha caducidad"]);
+        if (expInput) {
+          const valToFill =
+            expInput.type === "date"
+              ? expNorm.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1")
+              : expNorm;
+          setField(expInput, valToFill, true);
+          last.cardExpiry = expNorm;
+          notes.push(`Expiry: ${expNorm}`);
+        }
+      }
     }
 
     if (k === "contact") {
@@ -989,7 +1067,7 @@
       });
       h += `</div>`;
     }
-    h += `<button type="button" class="exas-save-entry" id="exas-save-settings" style="margin-top:6px;background:#12345a!important">Save Office, Phone &amp; Email</button>`;
+    h += `<button type="button" class="exas-save-entry" id="exas-save-settings" style="margin-top:6px;background:linear-gradient(135deg,#0f172a 0%,#3730a3 60%,#0284c7 100%)!important">Save Office, Phone &amp; Email</button>`;
     h += `</div>`;
 
     if (addFormOpen) {
@@ -1007,6 +1085,10 @@
       h += `<label class="exas-label">Doc Number<input id="exas-new-docnum" class="exas-input" placeholder="Z2132963V"></label>`;
       h += `</div>`;
       h += `<label class="exas-label">Full Name<input id="exas-new-name" class="exas-input" placeholder="NAME AND SURNAMES"></label>`;
+      h += `<div class="exas-add-grid">`;
+      h += `<label class="exas-label">Birth Year<input id="exas-new-birth" class="exas-input" inputmode="numeric" maxlength="4" placeholder="aaaa (1992)"></label>`;
+      h += `<label class="exas-label">Card Expiry<input id="exas-new-expiry" class="exas-input" placeholder="dd/mm/aaaa"></label>`;
+      h += `</div>`;
       h += `<label class="exas-label">Nationality (optional)<input id="exas-new-nat" class="exas-input" placeholder="e.g. PAKISTAN"></label>`;
       h += `<button type="button" class="exas-save-entry" id="exas-save-entry">Save Entry</button>`;
       h += `</div>`;
@@ -1074,6 +1156,8 @@
         const docValid = item.docNumber ? validDocument(item.docType, item.docNumber) : false;
         const nameValid = item.fullName ? validHumanName(item.fullName, item) : false;
         const metaParts = [];
+        if (item.birthYear) metaParts.push(`Born: ${item.birthYear}`);
+        if (item.cardExpiry) metaParts.push(`Exp: ${normalizeExpiry(item.cardExpiry)}`);
         if (item.nationality) metaParts.push(upper(lines(item.nationality)[0] || ""));
         if (panelProvince === "__ALL__" && profileProvinces(item)[0]) metaParts.push(profileProvinces(item)[0]);
         if (panelTramite === "__ALL__" && profileTramites(item)[0]) metaParts.push(profileTramites(item)[0]);
@@ -1111,6 +1195,10 @@
       h += row("Document number", docInput?.value || (p.docNumber ? (validDocument(p.docType, p.docNumber) ? p.docNumber : "Invalid format for selected type") : ""));
       const nameInput = findByContext(["nombre y apellidos"]);
       h += row("Full name", nameInput?.value || p.fullName || "");
+      const yearInp = findByContext(["ano de nacimiento", "anio de nacimiento", "nacimiento", "anno"]);
+      h += row("Año de nacimiento", yearInp?.value || p.birthYear || "");
+      const expInp = findByContext(["fecha de caducidad", "caducidad de tu tarjeta", "caducidad", "tarjeta actual", "fecha caducidad"]);
+      h += row("Fecha de caducidad", expInp?.value || (p.cardExpiry ? normalizeExpiry(p.cardExpiry) : ""));
       h += row("Nationality", current(["nacionalidad", "pais de nacionalidad"]) || last.nationality || "");
     }
     if (k === "contact") {
@@ -1245,6 +1333,8 @@
             ...item,
             offices: profiles[existingIdx].offices || item.offices,
             nationality: item.nationality || profiles[existingIdx].nationality,
+            birthYear: item.birthYear || profiles[existingIdx].birthYear || "",
+            cardExpiry: item.cardExpiry || profiles[existingIdx].cardExpiry || "",
             phone: profiles[existingIdx].phone || item.phone,
             email: profiles[existingIdx].email || item.email
           };
@@ -1355,6 +1445,9 @@
       const docTypeVal = upper($("exas-new-doctype")?.value || "NIE");
       const docNumVal = upper(($("exas-new-docnum")?.value || "").trim()).replace(/\s+/g, "");
       const fullNameVal = upper(($("exas-new-name")?.value || "").trim());
+      const birthVal = normalizeYear(($("exas-new-birth")?.value || "").trim());
+      const expiryRaw = ($("exas-new-expiry")?.value || "").trim();
+      const expiryVal = expiryRaw ? normalizeExpiry(expiryRaw) : "";
       const natVal = upper(($("exas-new-nat")?.value || "").trim());
 
       if (!provVal) {
@@ -1370,6 +1463,16 @@
       if (docNumVal && !validDocument(docTypeVal, docNumVal)) {
         const hint = docTypeVal === "NIE" ? "X/Y/Z + 7 digits + letter" : docTypeVal === "DNI" ? "8 digits + letter" : "non-NIE/DNI sequence";
         setStatusMessage(`Invalid ${docTypeVal} format (${hint}).`, "err");
+        panelHTML();
+        return;
+      }
+      if (($("exas-new-birth")?.value || "").trim() && !birthVal) {
+        setStatusMessage("Birth Year must be 4 digits (e.g. 1992).", "err");
+        panelHTML();
+        return;
+      }
+      if (expiryRaw && !validExpiry(expiryRaw)) {
+        setStatusMessage("Card Expiry must be dd/mm/aaaa (e.g. 15/08/2026).", "err");
         panelHTML();
         return;
       }
@@ -1389,6 +1492,8 @@
         docNumber: docNumVal,
         fullName: fullNameVal,
         nationality: natVal || sibling.nationality || "",
+        birthYear: birthVal,
+        cardExpiry: expiryVal,
         phone: sibling.phone || "",
         email: sibling.email || ""
       };
@@ -1522,79 +1627,89 @@
     if (!$("exas-v5-btn") && document.body) {
       const st = document.createElement("style");
       st.textContent = `
-#exas-v5-btn{position:fixed!important;right:12px;bottom:86px;z-index:2147483647!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;border:1px solid rgba(255,255,255,.28)!important;border-radius:22px!important;padding:11px 20px!important;min-width:0!important;width:auto!important;background:#12345a!important;color:#fff!important;font:800 14px system-ui!important;letter-spacing:.3px!important;box-shadow:0 4px 14px rgba(0,0,0,.35)!important;cursor:grab!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important}
-#exas-v5-btn:active{cursor:grabbing!important;transform:scale(.97)!important}
-#exas-v5-panel{position:fixed!important;right:8px!important;bottom:140px!important;width:min(370px,calc(100vw - 16px))!important;max-height:calc(100vh - 156px)!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;background:#fff!important;color:#172033!important;border:1px solid #b8c6d8!important;border-radius:14px!important;box-shadow:0 8px 30px #0006!important;z-index:2147483647!important;padding:0!important;font:13px system-ui!important}
+#exas-v5-btn{position:fixed!important;right:12px;bottom:86px;z-index:2147483647!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;border:1.5px solid rgba(251,191,36,.75)!important;border-radius:24px!important;padding:11px 21px!important;min-width:0!important;width:auto!important;background:linear-gradient(135deg,#0f172a 0%,#1d4ed8 55%,#0d9488 100%)!important;color:#fff!important;font:800 14.5px system-ui,-apple-system,sans-serif!important;letter-spacing:.4px!important;box-shadow:0 8px 22px rgba(15,23,42,.38),0 0 0 2px rgba(13,148,136,.18)!important;cursor:grab!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important;transition:transform .12s ease,box-shadow .18s ease!important}
+#exas-v5-btn::before{content:""!important;display:inline-block!important;width:8px!important;height:8px!important;border-radius:50%!important;background:#fbbf24!important;box-shadow:0 0 8px #fbbf24!important;flex:0 0 8px!important}
+#exas-v5-btn:hover{box-shadow:0 10px 26px rgba(29,78,216,.44),0 0 0 3px rgba(251,191,36,.3)!important}
+#exas-v5-btn:active{cursor:grabbing!important;transform:scale(.96)!important}
+#exas-v5-panel{position:fixed!important;right:8px!important;bottom:140px!important;width:min(372px,calc(100vw - 16px))!important;max-height:calc(100vh - 156px)!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%)!important;color:#0f172a!important;border:1px solid #94a3b8!important;border-radius:16px!important;box-shadow:0 14px 40px rgba(15,23,42,.34),0 2px 8px rgba(15,23,42,.12)!important;z-index:2147483647!important;padding:0!important;font:13px system-ui,-apple-system,sans-serif!important}
 #exas-v5-panel[hidden]{display:none!important}
 #exas-v5-panel *{box-sizing:border-box!important}
-#exas-v5-panel h3{flex:0 0 auto!important;margin:0!important;padding:11px 13px 8px!important;color:#123b67!important;font-size:15px!important;border-bottom:1px solid #e2e8f0!important;background:#fff!important}
-#exas-v5-panel #exas-info{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;padding:10px 13px!important;-webkit-overflow-scrolling:touch!important}
-#exas-v5-panel .exas-row{padding:6px 0!important;border-bottom:1px solid #e6ebf1!important}
+#exas-v5-panel h3{flex:0 0 auto!important;margin:0!important;padding:12px 14px!important;color:#fff!important;font:800 15px system-ui,-apple-system,sans-serif!important;letter-spacing:.25px!important;border-bottom:3px solid #f59e0b!important;background:linear-gradient(135deg,#0f172a 0%,#1d4ed8 58%,#0d9488 100%)!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important}
+#exas-v5-panel h3::after{content:"AUTO"!important;font:800 9.5px system-ui!important;letter-spacing:.8px!important;padding:2px 7px!important;border-radius:999px!important;background:rgba(251,191,36,.22)!important;border:1px solid rgba(251,191,36,.65)!important;color:#fde68a!important}
+#exas-v5-panel #exas-info{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;padding:10px 12px 12px!important;-webkit-overflow-scrolling:touch!important}
+#exas-v5-panel .exas-row{padding:6px 2px!important;border-bottom:1px solid #e2e8f0!important}
 #exas-v5-panel small{display:block!important;color:#64748b!important;font-size:11px!important}
 #exas-v5-panel b{overflow-wrap:anywhere!important}
-#exas-v5-panel .exas-row b{display:block!important}
-#exas-v5-panel .exas-profile-head{padding:7px 10px!important;background:#edf4fc!important;border-radius:8px!important;margin-bottom:8px!important;font-size:12px!important;color:#123b67!important;line-height:1.4!important}
-#exas-v5-panel .exas-pill{display:inline-block!important;margin-left:4px!important;padding:1px 6px!important;border-radius:4px!important;background:#dbeafe!important;color:#123b67!important;font-size:11px!important;font-weight:700!important}
-#exas-v5-panel .exas-tool-row{display:flex!important;gap:6px!important;margin:6px 0 8px!important}
-#exas-v5-panel .exas-tool-btn{flex:1!important;border:1px solid #145aa0!important;background:#edf4fc!important;color:#145aa0!important;border-radius:7px!important;padding:6px 8px!important;font:700 11.5px system-ui!important;cursor:pointer!important}
-#exas-v5-panel .exas-tool-btn.bulk{background:#12345a!important;border-color:#12345a!important;color:#fff!important}
-#exas-v5-panel .exas-tool-btn.active{background:#e5ad34!important;border-color:#e5ad34!important;color:#12345a!important}
-#exas-v5-panel .exas-field-block{margin:9px 0!important}
-#exas-v5-panel .exas-label{display:block!important;font-size:11px!important;font-weight:700!important;color:#334155!important;margin:5px 0 3px!important}
-#exas-v5-panel .exas-label code{background:#e2e8f0!important;padding:1px 4px!important;border-radius:3px!important;font-size:10px!important}
-#exas-v5-panel .exas-check-label{display:flex!important;align-items:center!important;gap:6px!important;font-size:11px!important;color:#334155!important;margin:6px 0 2px!important;cursor:pointer!important}
-#exas-v5-panel .exas-check-label input{width:14px!important;height:14px!important;margin:0!important}
-#exas-v5-panel .exas-saved-counts{font-size:11px!important;color:#334155!important;margin:5px 0 3px!important}
-#exas-v5-panel .exas-chip-list{display:flex!important;flex-wrap:wrap!important;gap:4px!important;margin:4px 0!important;max-height:82px!important;overflow:auto!important}
-#exas-v5-panel .exas-chip{display:inline-flex!important;align-items:center!important;gap:4px!important;padding:2px 6px!important;border-radius:6px!important;background:#e0f2fe!important;color:#0c4a6e!important;font:600 10.5px ui-monospace,Consolas,monospace!important}
-#exas-v5-panel .exas-chip.email{background:#dcfce7!important;color:#14532d!important}
-#exas-v5-panel .exas-chip-del{border:0!important;background:transparent!important;color:#963333!important;font:800 12px system-ui!important;padding:0!important;margin:0!important;cursor:pointer!important;line-height:1!important}
-#exas-v5-panel .exas-select,#exas-v5-panel .exas-input,#exas-v5-panel .exas-textarea{display:block!important;width:100%!important;padding:7px 8px!important;border:1px solid #c8d1df!important;border-radius:7px!important;background:#fff!important;color:#172033!important;font:12px system-ui!important;margin:2px 0 0!important}
-#exas-v5-panel .exas-quick-save{background:#f0f6fc!important;border:1px solid #93c5fd!important;border-radius:9px!important;padding:8px!important;margin:6px 0 8px!important}
-#exas-v5-panel .exas-settings-box{background:#f8fafc!important;border:1px solid #cbd5e1!important;border-radius:9px!important;padding:8px!important;margin:6px 0 8px!important}
+#exas-v5-panel .exas-row b{display:block!important;color:#0f172a!important}
+#exas-v5-panel .exas-profile-head{padding:8px 10px!important;background:linear-gradient(135deg,#eff6ff 0%,#ecfeff 100%)!important;border:1px solid #bfdbfe!important;border-left:4px solid #0d9488!important;border-radius:10px!important;margin-bottom:9px!important;font-size:12px!important;color:#0f172a!important;line-height:1.45!important;box-shadow:0 1px 4px rgba(15,23,42,.05)!important}
+#exas-v5-panel .exas-pill{display:inline-block!important;margin-left:4px!important;padding:1px 7px!important;border-radius:999px!important;background:linear-gradient(135deg,#1d4ed8,#0d9488)!important;color:#fff!important;font-size:10.5px!important;font-weight:700!important}
+#exas-v5-panel .exas-tool-row{display:flex!important;gap:6px!important;margin:7px 0 9px!important}
+#exas-v5-panel .exas-tool-btn{flex:1!important;border:1px solid #0284c7!important;background:linear-gradient(135deg,#f0f9ff 0%,#e0f2fe 100%)!important;color:#0369a1!important;border-radius:9px!important;padding:7px 8px!important;font:700 11.5px system-ui!important;cursor:pointer!important;transition:filter .15s ease,transform .1s ease!important}
+#exas-v5-panel .exas-tool-btn:hover{filter:brightness(.97)!important}
+#exas-v5-panel .exas-tool-btn:active{transform:scale(.98)!important}
+#exas-v5-panel .exas-tool-btn.bulk{background:linear-gradient(135deg,#0f172a 0%,#3730a3 100%)!important;border-color:#3730a3!important;color:#fff!important}
+#exas-v5-panel .exas-tool-btn.active{background:linear-gradient(135deg,#f59e0b 0%,#d97706 100%)!important;border-color:#d97706!important;color:#0f172a!important}
+#exas-v5-panel .exas-field-block{margin:10px 0!important}
+#exas-v5-panel .exas-label{display:block!important;font-size:11px!important;font-weight:750!important;color:#1e293b!important;margin:6px 0 3px!important}
+#exas-v5-panel .exas-label code{background:#e0e7ff!important;color:#3730a3!important;padding:1px 5px!important;border-radius:4px!important;font-size:10px!important;font-weight:700!important}
+#exas-v5-panel .exas-check-label{display:flex!important;align-items:center!important;gap:6px!important;font-size:11px!important;font-weight:600!important;color:#334155!important;margin:6px 0 3px!important;cursor:pointer!important}
+#exas-v5-panel .exas-check-label input{width:14px!important;height:14px!important;margin:0!important;accent-color:#0d9488!important}
+#exas-v5-panel .exas-saved-counts{font-size:11px!important;font-weight:700!important;color:#0f766e!important;margin:5px 0 3px!important}
+#exas-v5-panel .exas-chip-list{display:flex!important;flex-wrap:wrap!important;gap:5px!important;margin:5px 0!important;max-height:84px!important;overflow:auto!important}
+#exas-v5-panel .exas-chip{display:inline-flex!important;align-items:center!important;gap:4px!important;padding:3px 7px!important;border-radius:7px!important;background:linear-gradient(135deg,#e0f2fe,#dbeafe)!important;border:1px solid #93c5fd!important;color:#1e3a8a!important;font:700 10.5px ui-monospace,Consolas,monospace!important}
+#exas-v5-panel .exas-chip.email{background:linear-gradient(135deg,#d1fae5,#ccfbf1)!important;border-color:#6ee7b7!important;color:#065f46!important}
+#exas-v5-panel .exas-chip-del{border:0!important;background:transparent!important;color:#be123c!important;font:800 12px system-ui!important;padding:0 1px!important;margin:0!important;cursor:pointer!important;line-height:1!important}
+#exas-v5-panel .exas-select,#exas-v5-panel .exas-input,#exas-v5-panel .exas-textarea{display:block!important;width:100%!important;padding:7px 9px!important;border:1px solid #cbd5e1!important;border-radius:8px!important;background:#fff!important;color:#0f172a!important;font:12px system-ui!important;margin:2px 0 0!important;outline:none!important;transition:border-color .15s ease,box-shadow .15s ease!important}
+#exas-v5-panel .exas-select:focus,#exas-v5-panel .exas-input:focus,#exas-v5-panel .exas-textarea:focus{border-color:#2563eb!important;box-shadow:0 0 0 3px rgba(37,99,235,.16)!important}
+#exas-v5-panel .exas-quick-save{background:linear-gradient(135deg,#ecfeff 0%,#eef2ff 100%)!important;border:1px solid #7dd3fc!important;border-top:3px solid #0284c7!important;border-radius:11px!important;padding:9px!important;margin:6px 0 9px!important;box-shadow:0 2px 8px rgba(2,132,199,.08)!important}
+#exas-v5-panel .exas-settings-box{background:linear-gradient(135deg,#fffbeb 0%,#f8fafc 100%)!important;border:1px solid #fcd34d!important;border-top:3px solid #f59e0b!important;border-radius:11px!important;padding:9px!important;margin:6px 0 9px!important;box-shadow:0 2px 8px rgba(245,158,11,.08)!important}
 #exas-v5-panel .exas-textarea{min-height:80px!important;resize:vertical!important;font-family:ui-monospace,Consolas,monospace!important;font-size:11px!important}
-#exas-v5-panel .exas-quick-ta{min-height:50px!important;max-height:110px!important}
+#exas-v5-panel .exas-quick-ta{min-height:52px!important;max-height:110px!important}
 #exas-v5-panel .exas-bulk-preview{font-size:11px!important;font-weight:700!important;margin-top:5px!important;min-height:12px!important}
-#exas-v5-panel .exas-bulk-preview.ok{color:#17633a!important}
-#exas-v5-panel .exas-bulk-preview.err{color:#b91c1c!important}
-#exas-v5-panel .exas-btn-grid{display:flex!important;flex-wrap:wrap!important;gap:5px!important;margin-top:3px!important}
-#exas-v5-panel .exas-prov-btn{display:inline-flex!important;align-items:center!important;gap:5px!important;padding:6px 9px!important;border:1px solid #94a3b8!important;border-radius:8px!important;background:#f8fafc!important;color:#12345a!important;font:700 11px system-ui!important;cursor:pointer!important}
-#exas-v5-panel .exas-prov-btn:hover{background:#eef4fb!important;border-color:#2563eb!important}
-#exas-v5-panel .exas-prov-btn.active{background:#12345a!important;border-color:#12345a!important;color:#fff!important}
-#exas-v5-panel .exas-prov-btn span{padding:1px 5px!important;border-radius:10px!important;background:rgba(18,52,90,0.12)!important;font-size:10px!important}
-#exas-v5-panel .exas-prov-btn.active span{background:#e5ad34!important;color:#12345a!important}
-#exas-v5-panel .exas-tram-list{display:flex!important;flex-direction:column!important;gap:5px!important;margin-top:3px!important}
-#exas-v5-panel .exas-tram-btn{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;width:100%!important;text-align:left!important;padding:7px 10px!important;border:1px solid #cbd5e1!important;border-radius:7px!important;background:#f8fafc!important;color:#1e293b!important;font:700 11.5px system-ui!important;cursor:pointer!important}
-#exas-v5-panel .exas-tram-btn:hover{background:#eef4fb!important;border-color:#93c5fd!important}
-#exas-v5-panel .exas-tram-btn.active{background:#145aa0!important;border-color:#145aa0!important;color:#fff!important}
-#exas-v5-panel .exas-tram-btn span{flex:0 0 auto!important;padding:1px 6px!important;border-radius:10px!important;background:rgba(15,23,42,0.08)!important;font-size:10px!important;font-weight:700!important}
-#exas-v5-panel .exas-tram-btn.active span{background:#e5ad34!important;color:#12345a!important}
-#exas-v5-panel .exas-section-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;margin:10px 0 2px!important}
-#exas-v5-panel .exas-section{font-weight:750!important;color:#123b67!important;font-size:12px!important;margin:0!important}
-#exas-v5-panel .exas-filter-crumb{font-size:10.5px!important;color:#64748b!important;margin-bottom:6px!important;overflow-wrap:anywhere!important}
-#exas-v5-panel .exas-add-box{background:#f8fafc!important;border:1px solid #cbd5e1!important;border-radius:9px!important;padding:9px!important;margin:6px 0 10px!important}
-#exas-v5-panel .exas-add-title{font-weight:750!important;color:#123b67!important;font-size:12px!important;margin-bottom:4px!important}
+#exas-v5-panel .exas-bulk-preview.ok{color:#047857!important}
+#exas-v5-panel .exas-bulk-preview.err{color:#be123c!important}
+#exas-v5-panel .exas-btn-grid{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-top:4px!important}
+#exas-v5-panel .exas-prov-btn{display:inline-flex!important;align-items:center!important;gap:5px!important;padding:6px 10px!important;border:1px solid #a5b4fc!important;border-radius:9px!important;background:linear-gradient(180deg,#ffffff 0%,#eef2ff 100%)!important;color:#1e3a8a!important;font:700 11px system-ui!important;cursor:pointer!important;transition:all .14s ease!important}
+#exas-v5-panel .exas-prov-btn:hover{background:#e0e7ff!important;border-color:#4f46e5!important;transform:translateY(-1px)!important}
+#exas-v5-panel .exas-prov-btn.active{background:linear-gradient(135deg,#0f172a 0%,#3730a3 60%,#0d9488 100%)!important;border-color:#3730a3!important;color:#fff!important;box-shadow:0 3px 10px rgba(55,48,163,.28)!important}
+#exas-v5-panel .exas-prov-btn span{padding:1px 6px!important;border-radius:10px!important;background:rgba(55,48,163,.12)!important;color:#312e81!important;font-size:10px!important;font-weight:800!important}
+#exas-v5-panel .exas-prov-btn.active span{background:#fbbf24!important;color:#0f172a!important}
+#exas-v5-panel .exas-tram-list{display:flex!important;flex-direction:column!important;gap:5px!important;margin-top:4px!important}
+#exas-v5-panel .exas-tram-btn{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;width:100%!important;text-align:left!important;padding:8px 10px!important;border:1px solid #cbd5e1!important;border-left:3.5px solid #0d9488!important;border-radius:9px!important;background:#fff!important;color:#0f172a!important;font:700 11.5px system-ui!important;cursor:pointer!important;transition:all .14s ease!important}
+#exas-v5-panel .exas-tram-btn:hover{background:#f0fdfa!important;border-color:#2dd4bf!important}
+#exas-v5-panel .exas-tram-btn.active{background:linear-gradient(135deg,#0284c7 0%,#0d9488 100%)!important;border-color:#0d9488!important;border-left-color:#fbbf24!important;color:#fff!important;box-shadow:0 3px 10px rgba(13,148,136,.28)!important}
+#exas-v5-panel .exas-tram-btn span{flex:0 0 auto!important;padding:1px 6px!important;border-radius:10px!important;background:#ccfbf1!important;color:#0f766e!important;font-size:10px!important;font-weight:800!important}
+#exas-v5-panel .exas-tram-btn.active span{background:#fbbf24!important;color:#0f172a!important}
+#exas-v5-panel .exas-section-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;margin:11px 0 3px!important}
+#exas-v5-panel .exas-section{font-weight:800!important;color:#1e3a8a!important;font-size:12px!important;margin:0!important;letter-spacing:.15px!important}
+#exas-v5-panel .exas-filter-crumb{font-size:10.5px!important;font-weight:600!important;color:#0f766e!important;margin-bottom:6px!important;overflow-wrap:anywhere!important}
+#exas-v5-panel .exas-add-box{background:linear-gradient(135deg,#f0fdf4 0%,#eff6ff 100%)!important;border:1px solid #86efac!important;border-top:3px solid #059669!important;border-radius:11px!important;padding:9px!important;margin:6px 0 10px!important}
+#exas-v5-panel .exas-add-title{font-weight:800!important;color:#065f46!important;font-size:12px!important;margin-bottom:4px!important}
 #exas-v5-panel .exas-add-grid{display:grid!important;grid-template-columns:110px 1fr!important;gap:7px!important}
-#exas-v5-panel .exas-save-entry{margin-top:8px!important;width:100%!important;padding:7px 10px!important;border:0!important;border-radius:7px!important;background:#17633a!important;color:#fff!important;font:700 12px system-ui!important;cursor:pointer!important}
-#exas-v5-panel .exas-msg{padding:7px 9px!important;border-radius:7px!important;font-size:11.5px!important;margin:6px 0!important;font-weight:600!important}
-#exas-v5-panel .exas-msg.ok{background:#e6f6ec!important;color:#17633a!important;border:1px solid #b6e3c8!important}
-#exas-v5-panel .exas-msg.err{background:#fdf0f0!important;color:#963333!important;border:1px solid #f2c4c4!important}
-#exas-v5-panel .exas-entry-row{display:flex!important;align-items:center!important;gap:8px!important;margin:6px 0!important;padding:8px 9px!important;border:1px solid #cbd5e1!important;border-radius:8px!important;background:#f8fafc!important;cursor:pointer!important}
-#exas-v5-panel .exas-entry-row:hover{background:#eef4fb!important;border-color:#93c5fd!important}
-#exas-v5-panel .exas-entry-row.active{background:#dbeafe!important;border-color:#2563eb!important}
-#exas-v5-panel .exas-entry-radio{width:16px!important;height:16px!important;margin:0!important;flex:0 0 16px!important;accent-color:#12345a!important;pointer-events:none!important}
+#exas-v5-panel .exas-save-entry{margin-top:8px!important;width:100%!important;padding:8px 10px!important;border:0!important;border-radius:8px!important;background:linear-gradient(135deg,#059669 0%,#0d9488 100%)!important;color:#fff!important;font:800 12px system-ui!important;cursor:pointer!important;box-shadow:0 2px 8px rgba(5,150,105,.25)!important}
+#exas-v5-panel .exas-save-entry:hover{filter:brightness(1.04)!important}
+#exas-v5-panel .exas-msg{padding:8px 10px!important;border-radius:8px!important;font-size:11.5px!important;margin:6px 0!important;font-weight:700!important}
+#exas-v5-panel .exas-msg.ok{background:linear-gradient(135deg,#ecfdf5,#d1fae5)!important;color:#065f46!important;border:1px solid #6ee7b7!important}
+#exas-v5-panel .exas-msg.err{background:linear-gradient(135deg,#fff1f2,#ffe4e6)!important;color:#9f1239!important;border:1px solid #fda4af!important}
+#exas-v5-panel .exas-entry-row{display:flex!important;align-items:center!important;gap:8px!important;margin:6px 0!important;padding:9px 10px!important;border:1px solid #cbd5e1!important;border-left:3.5px solid #94a3b8!important;border-radius:10px!important;background:#fff!important;cursor:pointer!important;box-shadow:0 1px 3px rgba(15,23,42,.04)!important;transition:all .14s ease!important}
+#exas-v5-panel .exas-entry-row:hover{background:#f0f9ff!important;border-color:#7dd3fc!important;border-left-color:#2563eb!important}
+#exas-v5-panel .exas-entry-row.active{background:linear-gradient(135deg,#eff6ff 0%,#ecfdf5 100%)!important;border-color:#0284c7!important;border-left-color:#0d9488!important;box-shadow:0 3px 10px rgba(2,132,199,.16)!important}
+#exas-v5-panel .exas-entry-radio{width:16px!important;height:16px!important;margin:0!important;flex:0 0 16px!important;accent-color:#0d9488!important;pointer-events:none!important}
 #exas-v5-panel .exas-entry-body{flex:1!important;min-width:0!important}
-#exas-v5-panel .exas-entry-name{font-weight:750!important;font-size:12.5px!important;color:#12345a!important;display:block!important;overflow-wrap:anywhere!important;margin-bottom:2px!important}
-#exas-v5-panel .exas-entry-doc{display:block!important;font-size:12px!important;color:#1e40af!important}
-#exas-v5-panel .exas-entry-doc.bad{color:#b91c1c!important}
-#exas-v5-panel .exas-entry-warn{display:block!important;font-size:11px!important;color:#b91c1c!important;margin-top:2px!important}
-#exas-v5-panel .exas-entry-meta{display:block!important;font-size:11px!important;color:#64748b!important;margin-top:2px!important}
-#exas-v5-panel .exas-del-btn{width:26px!important;height:26px!important;flex:0 0 26px!important;border:1px solid #e2c8c8!important;border-radius:6px!important;background:#f8eaea!important;color:#963333!important;font:700 11px system-ui!important;cursor:pointer!important}
-#exas-v5-panel .exas-empty{padding:10px!important;background:#f8fafc!important;border:1px dashed #cbd5e1!important;border-radius:8px!important;font-size:12px!important;color:#64748b!important;line-height:1.45!important}
+#exas-v5-panel .exas-entry-name{font-weight:800!important;font-size:12.5px!important;color:#0f172a!important;display:block!important;overflow-wrap:anywhere!important;margin-bottom:2px!important}
+#exas-v5-panel .exas-entry-doc{display:block!important;font-size:12px!important;font-weight:700!important;color:#1d4ed8!important}
+#exas-v5-panel .exas-entry-doc.bad{color:#be123c!important}
+#exas-v5-panel .exas-entry-warn{display:block!important;font-size:11px!important;color:#be123c!important;margin-top:2px!important}
+#exas-v5-panel .exas-entry-meta{display:block!important;font-size:11px!important;color:#475569!important;margin-top:2px!important}
+#exas-v5-panel .exas-del-btn{width:27px!important;height:27px!important;flex:0 0 27px!important;border:1px solid #fecdd3!important;border-radius:7px!important;background:#fff1f2!important;color:#be123c!important;font:800 11px system-ui!important;cursor:pointer!important}
+#exas-v5-panel .exas-del-btn:hover{background:#ffe4e6!important}
+#exas-v5-panel .exas-empty{padding:11px!important;background:#fff!important;border:1px dashed #94a3b8!important;border-radius:10px!important;font-size:12px!important;color:#475569!important;line-height:1.45!important}
 #exas-v5-panel .exas-empty-sm{font-size:11px!important;color:#64748b!important;padding:4px 2px!important}
-#exas-v5-panel .exas-actions-bar{flex:0 0 auto!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;margin:0!important;padding:9px 13px!important;background:#f8fafc!important;border-top:1px solid #cbd5e1!important}
-#exas-v5-panel .exas-action{flex:1!important;padding:9px 12px!important;border:0!important;border-radius:8px!important;background:#145aa0!important;color:#fff!important;font:700 12px system-ui!important;cursor:pointer!important}
-#exas-v5-panel .exas-close-x{flex:0 0 38px!important;width:38px!important;height:38px!important;padding:0!important;margin:0!important;border:0!important;border-radius:50%!important;background:#dc2626!important;color:#fff!important;font:900 22px/1 system-ui!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;cursor:pointer!important;box-shadow:0 2px 8px rgba(220,38,38,.4)!important}`;
+#exas-v5-panel .exas-actions-bar{flex:0 0 auto!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;margin:0!important;padding:10px 12px!important;background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%)!important;border-top:2px solid #0d9488!important}
+#exas-v5-panel .exas-action{flex:1!important;padding:9px 12px!important;border:0!important;border-radius:9px!important;background:linear-gradient(135deg,#2563eb 0%,#0d9488 100%)!important;color:#fff!important;font:800 12.5px system-ui!important;letter-spacing:.2px!important;cursor:pointer!important;box-shadow:0 3px 10px rgba(37,99,235,.32)!important}
+#exas-v5-panel .exas-action:hover{filter:brightness(1.06)!important}
+#exas-v5-panel .exas-close-x{flex:0 0 38px!important;width:38px!important;height:38px!important;padding:0!important;margin:0!important;border:2px solid rgba(255,255,255,.35)!important;border-radius:50%!important;background:linear-gradient(135deg,#ef4444 0%,#be123c 100%)!important;color:#fff!important;font:900 22px/1 system-ui!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;cursor:pointer!important;box-shadow:0 3px 12px rgba(225,29,72,.45)!important}
+#exas-v5-panel .exas-close-x:hover{filter:brightness(1.08)!important}`;
       document.documentElement.append(st);
 
       const btn = document.createElement("button");
@@ -1708,7 +1823,7 @@
   function isEditingPanel() {
     const ae = document.activeElement;
     if (!ae) return false;
-    return ["exas-bulk-input", "exas-set-offices", "exas-set-contact"].includes(ae.id);
+    return ["exas-bulk-input", "exas-set-offices", "exas-set-contact", "exas-new-birth", "exas-new-expiry"].includes(ae.id);
   }
 
   async function load() {
