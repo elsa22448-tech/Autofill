@@ -1522,11 +1522,13 @@
     if (!$("exas-v5-btn") && document.body) {
       const st = document.createElement("style");
       st.textContent = `
-#exas-v5-btn{position:fixed!important;right:12px!important;bottom:86px!important;z-index:2147483647!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;border:0!important;border-radius:18px!important;padding:8px 14px!important;min-width:0!important;width:auto!important;background:#12345a!important;color:#fff!important;font:800 12px system-ui!important;letter-spacing:.2px!important;box-shadow:0 3px 12px #0005!important;cursor:pointer!important}
-#exas-v5-panel{position:fixed!important;right:8px!important;bottom:128px!important;width:min(370px,calc(100vw - 16px))!important;max-height:78vh!important;overflow:auto!important;background:#fff!important;color:#172033!important;border:1px solid #b8c6d8!important;border-radius:14px!important;box-shadow:0 8px 30px #0006!important;z-index:2147483647!important;padding:13px!important;font:13px system-ui!important}
+#exas-v5-btn{position:fixed!important;right:12px;bottom:86px;z-index:2147483647!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;border:1px solid rgba(255,255,255,.28)!important;border-radius:22px!important;padding:11px 20px!important;min-width:0!important;width:auto!important;background:#12345a!important;color:#fff!important;font:800 14px system-ui!important;letter-spacing:.3px!important;box-shadow:0 4px 14px rgba(0,0,0,.35)!important;cursor:grab!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important}
+#exas-v5-btn:active{cursor:grabbing!important;transform:scale(.97)!important}
+#exas-v5-panel{position:fixed!important;right:8px!important;bottom:140px!important;width:min(370px,calc(100vw - 16px))!important;max-height:calc(100vh - 156px)!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;background:#fff!important;color:#172033!important;border:1px solid #b8c6d8!important;border-radius:14px!important;box-shadow:0 8px 30px #0006!important;z-index:2147483647!important;padding:0!important;font:13px system-ui!important}
 #exas-v5-panel[hidden]{display:none!important}
 #exas-v5-panel *{box-sizing:border-box!important}
-#exas-v5-panel h3{margin:0 0 9px!important;color:#123b67!important;font-size:15px!important}
+#exas-v5-panel h3{flex:0 0 auto!important;margin:0!important;padding:11px 13px 8px!important;color:#123b67!important;font-size:15px!important;border-bottom:1px solid #e2e8f0!important;background:#fff!important}
+#exas-v5-panel #exas-info{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;padding:10px 13px!important;-webkit-overflow-scrolling:touch!important}
 #exas-v5-panel .exas-row{padding:6px 0!important;border-bottom:1px solid #e6ebf1!important}
 #exas-v5-panel small{display:block!important;color:#64748b!important;font-size:11px!important}
 #exas-v5-panel b{overflow-wrap:anywhere!important}
@@ -1590,9 +1592,9 @@
 #exas-v5-panel .exas-del-btn{width:26px!important;height:26px!important;flex:0 0 26px!important;border:1px solid #e2c8c8!important;border-radius:6px!important;background:#f8eaea!important;color:#963333!important;font:700 11px system-ui!important;cursor:pointer!important}
 #exas-v5-panel .exas-empty{padding:10px!important;background:#f8fafc!important;border:1px dashed #cbd5e1!important;border-radius:8px!important;font-size:12px!important;color:#64748b!important;line-height:1.45!important}
 #exas-v5-panel .exas-empty-sm{font-size:11px!important;color:#64748b!important;padding:4px 2px!important}
-#exas-v5-panel .exas-actions-bar{display:flex!important;gap:6px!important;margin-top:10px!important}
-#exas-v5-panel .exas-action{flex:1!important;padding:8px 12px!important;border:0!important;border-radius:7px!important;background:#145aa0!important;color:white!important;font:700 12px system-ui!important;cursor:pointer!important}
-#exas-v5-panel .exas-action.secondary{background:#e2e8f0!important;color:#172033!important}`;
+#exas-v5-panel .exas-actions-bar{flex:0 0 auto!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;margin:0!important;padding:9px 13px!important;background:#f8fafc!important;border-top:1px solid #cbd5e1!important}
+#exas-v5-panel .exas-action{flex:1!important;padding:9px 12px!important;border:0!important;border-radius:8px!important;background:#145aa0!important;color:#fff!important;font:700 12px system-ui!important;cursor:pointer!important}
+#exas-v5-panel .exas-close-x{flex:0 0 38px!important;width:38px!important;height:38px!important;padding:0!important;margin:0!important;border:0!important;border-radius:50%!important;background:#dc2626!important;color:#fff!important;font:900 22px/1 system-ui!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;cursor:pointer!important;box-shadow:0 2px 8px rgba(220,38,38,.4)!important}`;
       document.documentElement.append(st);
 
       const btn = document.createElement("button");
@@ -1604,10 +1606,87 @@
       panel.id = "exas-v5-panel";
       panel.hidden = true;
       panel.innerHTML =
-        '<h3>Tayyab · Cita Previa</h3><div id="exas-info"></div><div class="exas-actions-bar"><button class="exas-action" id="exas-refresh" type="button">Detect / Refresh</button><button class="exas-action secondary" id="exas-close" type="button">Close</button></div>';
+        '<h3>Tayyab · Cita Previa</h3><div id="exas-info"></div><div class="exas-actions-bar"><button class="exas-action" id="exas-refresh" type="button">Detect / Refresh</button><button class="exas-close-x" id="exas-close" type="button" aria-label="Close panel" title="Close">×</button></div>';
 
       document.body.append(btn, panel);
-      btn.addEventListener("click", () => {
+
+      // Restore saved draggable button position
+      const applyBtnPos = pos => {
+        if (!pos || typeof pos.left !== "number" || typeof pos.top !== "number") return;
+        const maxX = Math.max(4, window.innerWidth - (btn.offsetWidth || 88) - 4);
+        const maxY = Math.max(4, window.innerHeight - (btn.offsetHeight || 42) - 4);
+        const x = Math.min(Math.max(4, pos.left), maxX);
+        const y = Math.min(Math.max(4, pos.top), maxY);
+        btn.style.left = `${x}px`;
+        btn.style.top = `${y}px`;
+        btn.style.right = "auto";
+        btn.style.bottom = "auto";
+      };
+
+      chrome.storage.local.get({ tayyabBtnPos: null }, d => {
+        if (d.tayyabBtnPos) applyBtnPos(d.tayyabBtnPos);
+      });
+
+      window.addEventListener("resize", () => {
+        if (btn.style.left && btn.style.top) {
+          applyBtnPos({ left: parseFloat(btn.style.left), top: parseFloat(btn.style.top) });
+        }
+      });
+
+      // Draggable (Pointer Events cover touch + mouse cleanly) with click-vs-drag detection
+      let dragging = false;
+      let moved = false;
+      let startX = 0;
+      let startY = 0;
+      let originLeft = 0;
+      let originTop = 0;
+      let activePointerId = null;
+
+      btn.addEventListener("pointerdown", ev => {
+        if (ev.button && ev.button !== 0) return;
+        dragging = true;
+        moved = false;
+        activePointerId = ev.pointerId;
+        const rect = btn.getBoundingClientRect();
+        originLeft = rect.left;
+        originTop = rect.top;
+        startX = ev.clientX;
+        startY = ev.clientY;
+        try { btn.setPointerCapture(ev.pointerId); } catch (_) {}
+      });
+
+      btn.addEventListener("pointermove", ev => {
+        if (!dragging || ev.pointerId !== activePointerId) return;
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) < 6) return;
+        moved = true;
+        applyBtnPos({ left: originLeft + dx, top: originTop + dy });
+      });
+
+      const endDrag = async ev => {
+        if (!dragging || ev.pointerId !== activePointerId) return;
+        dragging = false;
+        try { btn.releasePointerCapture(ev.pointerId); } catch (_) {}
+        activePointerId = null;
+        if (moved) {
+          const rect = btn.getBoundingClientRect();
+          try {
+            await chrome.storage.local.set({ tayyabBtnPos: { left: rect.left, top: rect.top } });
+          } catch (_) {}
+        }
+      };
+
+      btn.addEventListener("pointerup", endDrag);
+      btn.addEventListener("pointercancel", endDrag);
+
+      btn.addEventListener("click", ev => {
+        if (moved) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          moved = false;
+          return;
+        }
         panel.hidden = !panel.hidden;
         if (!panel.hidden) {
           const pageProv = current(["provincia", "province"]);

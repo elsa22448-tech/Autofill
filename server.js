@@ -10,6 +10,11 @@ const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const HOST = "0.0.0.0";
 
+app.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store, must-revalidate");
+  next();
+});
+
 // Preview-only popup wrapper: injects the chrome.storage.local shim without modifying popup.html on disk.
 app.get("/__preview__/popup.html", (_req, res) => {
   const html = fs.readFileSync(path.join(__dirname, "popup.html"), "utf8");
