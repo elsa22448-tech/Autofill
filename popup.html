@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Extranjería Auto Select</title><link rel="stylesheet" href="popup.css"></head>
+<body><header><div class="logo">EX</div><div><h1>Extranjería Auto Select</h1><p>Multi-profile appointment helper</p></div></header><main>
+<label>Choose profile<select id="profileSelect"></select></label>
+<div class="actions"><button id="add" class="secondary">+ Add profile</button><button id="delete" class="danger">Delete</button></div>
+<label>Profile name<input id="profileName" placeholder="e.g. My profile"></label>
+<p class="hint">For province, office, trámite and nationality, enter preferred choices in priority order (one per line). Matching is case-insensitive and ignores accents.</p>
+<label>Preferred provincias<textarea id="provincias" placeholder="Barcelona&#10;Alicante&#10;Madrid"></textarea></label>
+<label>Preferred offices<textarea id="offices" placeholder="Cualquier oficina&#10;CNP Barcelona"></textarea></label>
+<label>Preferred trámites<textarea id="tramites" placeholder="POLICÍA-RECOGIDA DE LA TIE&#10;POLICÍA-TOMA DE HUELLAS"></textarea></label>
+<div class="grid"><label>Document type<select id="docType"><option value="">Choose</option><option value="NIE">N.I.E.</option><option value="DNI">D.N.I.</option><option value="PASAPORTE">PASAPORTE</option></select></label><label>Document number<input id="docNumber" autocomplete="off" placeholder="Document number"></label></div>
+<label>Full name<input id="fullName" autocomplete="off" placeholder="Name and surnames"></label>
+<label>Preferred nationality / País<textarea id="nationality" rows="2" placeholder="ARGENTINA&#10;PAKISTAN"></textarea></label>
+<div class="actions"><button id="save">Save profile</button></div><div id="status" role="status"></div>
+<p class="foot">Profiles are stored locally in Kiwi. The extension selects and fills form fields only. It does not press Aceptar, submit an application, book an appointment, or bypass CAPTCHA. Check every detail before continuing.</p>
+</main><script src="popup.js"></script></body></html>
