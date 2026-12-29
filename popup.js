@@ -18,8 +18,190 @@ const blank = () => ({
 });
 
 const norm = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const normCompact = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const upper = v => String(v || "").toLocaleUpperCase("es-ES");
 const lines = v => (v || "").split(/\r?\n|,/).map(x => x.trim()).filter(Boolean);
+
+const SPAIN_PROVINCES = [
+  "SANTA CRUZ DE TENERIFE", "PALMAS (LAS)", "LAS PALMAS", "ILLES BALEARS", "ISLAS BALEARES",
+  "CORUÑA (A)", "A CORUÑA", "LA CORUÑA", "CIUDAD REAL", "RIOJA (LA)", "LA RIOJA",
+  "BALEARES", "ALBACETE", "ALICANTE", "ALMERÍA", "ALMERIA", "ARABA", "ÁLAVA", "ALAVA",
+  "ASTURIAS", "ÁVILA", "AVILA", "BADAJOZ", "BARCELONA", "BIZKAIA", "VIZCAYA", "BURGOS",
+  "CÁCERES", "CACERES", "CÁDIZ", "CADIZ", "CANTABRIA", "CASTELLÓN", "CASTELLON",
+  "CEUTA", "CÓRDOBA", "CORDOBA", "CUENCA", "GIPUZKOA", "GUIPÚZCOA", "GUIPUZCOA",
+  "GIRONA", "GERONA", "GRANADA", "GUADALAJARA", "HUELVA", "HUESCA", "JAÉN", "JAEN",
+  "LEÓN", "LEON", "LLEIDA", "LÉRIDA", "LERIDA", "LUGO", "MADRID", "MÁLAGA", "MALAGA",
+  "MELILLA", "MURCIA", "NAVARRA", "OURENSE", "ORENSE", "PALENCIA", "PONTEVEDRA",
+  "SALAMANCA", "SEGOVIA", "SEVILLA", "SORIA", "TARRAGONA", "TERUEL", "TOLEDO",
+  "VALENCIA", "VALLADOLID", "ZAMORA", "ZARAGOZA"
+].sort((a, b) => b.length - a.length);
+
+function splitTrailingProvince(rawLeft) {
+  const trimmed = String(rawLeft || "").trim();
+  if (!trimmed) return { prevName: "", prov: "" };
+  const lowLeft = normCompact(trimmed);
+  for (const p of SPAIN_PROVINCES) {
+    const lp = normCompact(p);
+    if (lowLeft.length > lp.length && lowLeft.endsWith(lp)) {
+      const cutIdx = trimmed.length - p.length;
+      const prevPart = trimmed.slice(0, cutIdx).trim();
+      const provPart = trimmed.slice(cutIdx).trim();
+      const beforeChar = trimmed[cutIdx - 1] || "";
+      const firstProvChar = provPart[0] || "";
+      const isBoundary =
+        /\s/.test(beforeChar) ||
+        (/[a-zñáéíóúü]/.test(beforeChar) && /[A-ZÁÉÍÓÚÑ]/.test(firstProvChar)) ||
+        (/[A-ZÁÉÍÓÚÑ]/.test(beforeChar) && /[A-ZÁÉÍÓÚÑ]/.test(firstProvChar) && /[a-záéíóúñ]/.test(provPart[1] || "")) ||
+        prevPart.length >= 4;
+      if (prevPart && isBoundary) {
+        return { prevName: prevPart, prov: upper(provPart) };
+      }
+    }
+  }
+  return { prevName: trimmed, prov: "" };
+}
+
+function detectDocType(docNum) {
+  const v = upper(String(docNum || "").trim()).replace(/\s+/g, "");
+  if (/^[XYZ]\d{7}[A-Z]$/.test(v)) return "NIE";
+  if (/^\d{8}[A-Z]$/.test(v)) return "DNI";
+  return "PASAPORTE";
+}
+
+function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
+  let text = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+  if (!text) return [];
+  text = text.replace(/\t+/g, ",");
+  if (!text.includes(",") && text.includes(";")) text = text.replace(/;/g, ",");
+  text = text.replace(
+    /^\s*provincia\s*,\s*tr[aá]mite\s*,\s*(?:nie|dni|doc(?:ument)?|document\s*number|pasaporte)\s*,\s*(?:full\s*)?(?:name|nombre)(?:\s*,\s*(?:nationality|nacionalidad|pa[ií]s))?\s*/i,
+    ""
+  );
+
+  const docRe = /,\s*([XYZxyz]\d{7}[A-Za-z]|\d{8}[A-Za-z])\s*,/g;
+  const matches = [...text.matchAll(docRe)];
+
+  if (matches.length > 0) {
+    const results = [];
+    let currentProv = upper(defaultProv);
+    let currentTram = upper(defaultTram);
+
+    for (let i = 0; i < matches.length; i++) {
+      const m = matches[i];
+      const docNumber = upper(m[1]).replace(/\s+/g, "");
+      const docType = detectDocType(docNumber);
+      const segStart = i === 0 ? 0 : matches[i - 1].index + matches[i - 1][0].length;
+      const between = text.slice(segStart, m.index).trim();
+
+      let prevName = "";
+      let prevNat = "";
+      let thisProv = "";
+      let thisTram = "";
+
+      if (i === 0) {
+        const parts = between.split(",").map(s => s.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+          thisProv = upper(parts[parts.length - 2]);
+          thisTram = upper(parts[parts.length - 1]);
+        } else if (parts.length === 1) {
+          thisTram = upper(parts[0]);
+        }
+      } else if (between.includes("\n")) {
+        const nlIdx = between.lastIndexOf("\n");
+        const prevTail = between.slice(0, nlIdx).trim();
+        const nextPrefix = between.slice(nlIdx + 1).trim();
+        const prevParts = prevTail.split(",").map(s => s.trim()).filter(Boolean);
+        prevName = prevParts[0] || "";
+        prevNat = prevParts[1] || "";
+        const nextParts = nextPrefix.split(",").map(s => s.trim()).filter(Boolean);
+        if (nextParts.length >= 2) {
+          thisProv = upper(nextParts[nextParts.length - 2]);
+          thisTram = upper(nextParts[nextParts.length - 1]);
+        } else if (nextParts.length === 1) {
+          thisTram = upper(nextParts[0]);
+        }
+      } else {
+        const parts = between.split(",").map(s => s.trim()).filter(Boolean);
+        if (parts.length >= 3) {
+          prevName = parts[0];
+          thisProv = upper(parts[parts.length - 2]);
+          thisTram = upper(parts[parts.length - 1]);
+        } else if (parts.length === 2) {
+          thisTram = upper(parts[1]);
+          const split = splitTrailingProvince(parts[0]);
+          prevName = split.prevName;
+          thisProv = split.prov;
+        } else if (parts.length === 1) {
+          prevName = parts[0];
+        }
+      }
+
+      if (i > 0 && results.length) {
+        const prev = results[results.length - 1];
+        prev.fullName = upper(prevName.trim());
+        prev.name = prev.fullName || `${prev.provincias} ${prev.docNumber}`;
+        if (prevNat) prev.nationality = upper(prevNat.trim());
+      }
+
+      const resolvedProv = thisProv || currentProv;
+      const resolvedTram = thisTram || currentTram;
+      if (thisProv) currentProv = thisProv;
+      if (thisTram) currentTram = thisTram;
+
+      results.push({
+        name: "",
+        provincias: resolvedProv,
+        offices: "",
+        tramites: resolvedTram,
+        docType,
+        docNumber,
+        fullName: "",
+        nationality: ""
+      });
+    }
+
+    const lastMatch = matches[matches.length - 1];
+    const tail = text.slice(lastMatch.index + lastMatch[0].length).trim();
+    if (tail && results.length) {
+      const firstLine = tail.split("\n")[0].trim();
+      const tailParts = firstLine.split(",").map(s => s.trim()).filter(Boolean);
+      const lastRec = results[results.length - 1];
+      lastRec.fullName = upper(tailParts[0] || "");
+      lastRec.name = lastRec.fullName || `${lastRec.provincias} ${lastRec.docNumber}`;
+      if (tailParts[1]) lastRec.nationality = upper(tailParts[1]);
+    }
+    return results.filter(r => r.docNumber);
+  }
+
+  const parsed = [];
+  let lastP = upper(defaultProv);
+  let lastT = upper(defaultTram);
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.trim();
+    if (!line || /^provincia\s*,/i.test(line)) continue;
+    const parts = line.split(",").map(s => s.trim());
+    if (parts.length < 3) continue;
+    const pVal = upper(parts[0] || lastP);
+    const tVal = upper(parts[1] || lastT);
+    const docVal = upper(parts[2] || "").replace(/\s+/g, "");
+    const nameVal = upper(parts[3] || "");
+    const natVal = upper(parts[4] || "");
+    if (!docVal && !nameVal) continue;
+    if (pVal) lastP = pVal;
+    if (tVal) lastT = tVal;
+    parsed.push({
+      name: nameVal || `${pVal} ${docVal}`,
+      provincias: pVal,
+      offices: "",
+      tramites: tVal,
+      docType: detectDocType(docVal),
+      docNumber: docVal,
+      fullName: nameVal,
+      nationality: natVal
+    });
+  }
+  return parsed;
+}
 
 const adminWords = new Set([
   "provincia", "alicante", "barcelona", "madrid", "valencia", "malaga", "cadiz",
@@ -162,8 +344,100 @@ for (const id of ["profileName", "provincias", "offices", "tramites", "docNumber
 }
 $("docType").addEventListener("change", updateValidationHints);
 
+function updateBulkPreview() {
+  const raw = $("bulkInput").value;
+  const preview = $("bulkPreview");
+  if (!raw.trim()) {
+    preview.textContent = "";
+    preview.className = "val-hint";
+    return;
+  }
+  const defP = selectedProvFilter !== "__ALL__" && selectedProvFilter !== "__UNASSIGNED__" ? selectedProvFilter : "";
+  const defT = selectedTramFilter !== "__ALL__" && selectedTramFilter !== "__UNASSIGNED__" ? selectedTramFilter : "";
+  const items = parseBulkEntries(raw, defP, defT);
+  if (!items.length) {
+    preview.textContent = "No valid rows detected yet.";
+    preview.className = "val-hint err";
+    return;
+  }
+  const counts = new Map();
+  items.forEach(it => {
+    const k = it.provincias || "UNASSIGNED";
+    counts.set(k, (counts.get(k) || 0) + 1);
+  });
+  preview.textContent = `Detected ${items.length} entries (${[...counts.entries()].map(([k, v]) => `${k}: ${v}`).join(" · ")})`;
+  preview.className = "val-hint ok";
+}
+
+function runBulkImport(raw) {
+  const defP = selectedProvFilter !== "__ALL__" && selectedProvFilter !== "__UNASSIGNED__" ? selectedProvFilter : "";
+  const defT = selectedTramFilter !== "__ALL__" && selectedTramFilter !== "__UNASSIGNED__" ? selectedTramFilter : "";
+  const parsed = parseBulkEntries(raw, defP, defT);
+  if (!parsed.length) {
+    $("status").textContent = "Paste valid rows (Provincia,Tramite,NIE,Name) first.";
+    return;
+  }
+
+  if (profiles.length === 1 && !profiles[0].docNumber && !profiles[0].fullName && !profiles[0].provincias) {
+    profiles = [];
+  }
+
+  let added = 0;
+  let updated = 0;
+  const provCounts = new Map();
+  parsed.forEach(item => {
+    const pKey = item.provincias || "OTHER";
+    provCounts.set(pKey, (provCounts.get(pKey) || 0) + 1);
+    const existingIdx = item.docNumber
+      ? profiles.findIndex(x => upper(x.docNumber).replace(/\s+/g, "") === upper(item.docNumber).replace(/\s+/g, ""))
+      : -1;
+    if (existingIdx >= 0) {
+      profiles[existingIdx] = {
+        ...profiles[existingIdx],
+        ...item,
+        offices: profiles[existingIdx].offices || item.offices,
+        nationality: item.nationality || profiles[existingIdx].nationality
+      };
+      updated++;
+    } else {
+      profiles.push(item);
+      added++;
+    }
+  });
+
+  const firstProv = parsed[0].provincias || "";
+  const firstTram = parsed[0].tramites || "";
+  if (firstProv) selectedProvFilter = firstProv;
+  if (firstTram) selectedTramFilter = firstTram;
+  active = parsed.length === 1
+    ? profiles.findIndex(x => upper(x.docNumber).replace(/\s+/g, "") === upper(parsed[0].docNumber).replace(/\s+/g, ""))
+    : 0;
+  if (active < 0) active = 0;
+
+  $("bulkInput").value = "";
+  updateBulkPreview();
+  render();
+  const summary = [...provCounts.entries()].map(([pk, cnt]) => `${pk}: ${cnt}`).join(" · ");
+  persist(`Auto-saved ${parsed.length} (${added} new${updated ? `, ${updated} updated` : ""}) — ${summary}`, {
+    lastProvince: firstProv,
+    lastTramite: firstTram
+  });
+}
+
+$("bulkInput").addEventListener("input", updateBulkPreview);
+$("bulkInput").addEventListener("paste", ev => {
+  const pasted = ev.clipboardData?.getData("text") || "";
+  if (!pasted.trim()) return;
+  const defP = selectedProvFilter !== "__ALL__" && selectedProvFilter !== "__UNASSIGNED__" ? selectedProvFilter : "";
+  const defT = selectedTramFilter !== "__ALL__" && selectedTramFilter !== "__UNASSIGNED__" ? selectedTramFilter : "";
+  if (parseBulkEntries(pasted, defP, defT).length > 0) {
+    ev.preventDefault();
+    runBulkImport(pasted);
+  }
+});
+$("bulkImport").addEventListener("click", () => runBulkImport($("bulkInput").value));
+
 function render() {
-  // 1. Provincia filter
   const provFilterEl = $("provinceFilter");
   const allProvs = getAllProvinces();
   const provUnassignedCount = profiles.filter(p => matchesProvince(p, "__UNASSIGNED__")).length;
@@ -198,7 +472,6 @@ function render() {
   }
   provFilterEl.value = selectedProvFilter;
 
-  // 2. Trámite filter (scoped to selected provincia)
   const tramFilterEl = $("tramiteFilter");
   const provTrams = getTramitesForProvince(selectedProvFilter);
   const provTotal = profiles.filter(p => matchesProvince(p, selectedProvFilter)).length;
@@ -236,7 +509,6 @@ function render() {
   }
   tramFilterEl.value = selectedTramFilter;
 
-  // 3. Matching NIE / Name entries
   const filtered = profiles
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => matchesProvince(p, selectedProvFilter) && matchesTramite(p, selectedTramFilter));

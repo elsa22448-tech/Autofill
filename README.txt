@@ -1,12 +1,13 @@
 Cita Previa Extranjería – V9.1
 
-Provincia › Trámite › NIE & Name workflow:
-- Add multiple NIE/DNI/Passport and Full Name entries organized under a Provincia and Trámite (either from the extension popup or directly inside the floating page panel via "+ Add NIE / Name").
+Bulk Paste & Provincia › Trámite › Radio Applicant workflow:
+- Use "Bulk Paste List" (in either the floating page panel or the extension popup) to paste many entries at once in `Provincia,Tramite,NIE,Name` format.
+  - Supports multi-line CSV, Excel/Sheets tabs, AND single-line pasted text without newlines.
+  - Automatically splits entries by Provincia & Trámite, detects NIE/DNI/Passport types, and updates duplicate NIE/DNI records instead of creating duplicates.
 - In the floating page panel:
-  1. Select a Provincia (synced with the Provincia page dropdown and remembered across pages).
-  2. Pick one of the saved Trámites under that Provincia.
-  3. View all saved NIE & Name entries for that Provincia + Trámite, and tap any entry to immediately select and fill its Document Type, Document Number, Full Name, and Nationality on the page.
-- On the Procedure page, the extension automatically prioritizes the last selected Trámite when filling the trámite dropdown.
+  1. Tap a Provincia button (e.g., BARCELONA, ALICANTE, NAVARRA, ALMERIA).
+  2. Tap a Trámite button saved under that Provincia (auto-selected when only one exists).
+  3. All saved applicants appear with radio buttons — tap any row/radio button to select it and immediately fill Document Type, Document Number, Full Name, and Nationality on the page.
 
 Applicant data validation:
 - NIE: only X/Y/Z + 7 digits + final letter (example: Z2132963V).
