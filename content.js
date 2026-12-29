@@ -961,22 +961,25 @@
         notes.push(`Nationality: ${n}`);
       }
 
-      // Año de nacimiento (aaaa)
+      // Año de nacimiento (aaaa) - per selected applicant entry
       const byVal = normalizeYear(profile.birthYear);
+      const yearInput = findByContext(["ano de nacimiento", "anio de nacimiento", "nacimiento", "anno"]);
       if (byVal) {
-        const yearInput = findByContext(["ano de nacimiento", "anio de nacimiento", "nacimiento", "anno"]);
         if (yearInput) {
           setField(yearInput, byVal, true);
           last.birthYear = byVal;
           notes.push(`Birth: ${byVal}`);
         }
+      } else if (opts.clearEmptyDates && yearInput && yearInput.value) {
+        setField(yearInput, "", true);
+        last.birthYear = "";
       }
 
-      // Fecha de Caducidad de tu tarjeta actual (dd/mm/aaaa)
+      // Fecha de Caducidad de tu tarjeta actual (dd/mm/aaaa) - per selected applicant entry
       const expRaw = String(profile.cardExpiry || "").trim();
+      const expInput = findByContext(["fecha de caducidad", "caducidad de tu tarjeta", "caducidad", "tarjeta actual", "fecha caducidad"]);
       if (expRaw && validExpiry(expRaw)) {
         const expNorm = normalizeExpiry(expRaw);
-        const expInput = findByContext(["fecha de caducidad", "caducidad de tu tarjeta", "caducidad", "tarjeta actual", "fecha caducidad"]);
         if (expInput) {
           const valToFill =
             expInput.type === "date"
@@ -986,6 +989,9 @@
           last.cardExpiry = expNorm;
           notes.push(`Expiry: ${expNorm}`);
         }
+      } else if (opts.clearEmptyDates && expInput && expInput.value) {
+        setField(expInput, "", true);
+        last.cardExpiry = "";
       }
     }
 
@@ -1162,6 +1168,11 @@
         if (panelProvince === "__ALL__" && profileProvinces(item)[0]) metaParts.push(profileProvinces(item)[0]);
         if (panelTramite === "__ALL__" && profileTramites(item)[0]) metaParts.push(profileTramites(item)[0]);
 
+        const birthVal = normalizeYear(item.birthYear);
+        const expiryVal = item.cardExpiry ? normalizeExpiry(item.cardExpiry) : "";
+        const birthInvalid = String(item.birthYear || "").trim() && !birthVal;
+        const expiryInvalid = String(item.cardExpiry || "").trim() && !validExpiry(item.cardExpiry);
+
         h += `<div class="exas-entry-row${isActive ? " active" : ""}" data-profile="${idx}">`;
         h += `<input type="radio" class="exas-entry-radio" name="exas-entry-radio" ${isActive ? "checked" : ""} aria-label="${esc(displayTitle)}" tabindex="-1">`;
         h += `<div class="exas-entry-body">`;
@@ -1173,6 +1184,10 @@
         if (metaParts.length) {
           h += `<span class="exas-entry-meta">${esc(metaParts.join(" · "))}</span>`;
         }
+        h += `<div class="exas-entry-dates">`;
+        h += `<label class="exas-inline-field"><span>Año</span><input type="text" class="exas-inline-input${birthInvalid ? " invalid" : (birthVal ? " valid" : "")}" data-edit-birth="${idx}" inputmode="numeric" maxlength="4" value="${esc(item.birthYear || "")}" placeholder="aaaa" autocomplete="off"></label>`;
+        h += `<label class="exas-inline-field"><span>Caducidad</span><input type="text" class="exas-inline-input${expiryInvalid ? " invalid" : (expiryVal && validExpiry(expiryVal) ? " valid" : "")}" data-edit-expiry="${idx}" maxlength="10" value="${esc(expiryVal)}" placeholder="dd/mm/aaaa" autocomplete="off"></label>`;
+        h += `</div>`;
         h += `</div>`;
         h += `<button type="button" class="exas-del-btn" data-delete-profile="${idx}" title="Delete entry">✕</button>`;
         h += `</div>`;
@@ -1569,7 +1584,7 @@
 
     info.querySelectorAll("[data-profile]").forEach(rowEl =>
       rowEl.addEventListener("click", async ev => {
-        if (ev.target.closest("[data-delete-profile]")) return;
+        if (ev.target.closest("[data-delete-profile]") || ev.target.closest(".exas-entry-dates")) return;
         const idx = Number(rowEl.dataset.profile);
         active = idx;
         profile = profiles[active];
@@ -1591,10 +1606,72 @@
           lastProvince,
           lastTramite
         });
-        applyProfile({ report: true });
+        applyProfile({ report: true, clearEmptyDates: true });
         panelHTML();
       })
     );
+
+    // Inline per-entry Año de nacimiento & Fecha de Caducidad editors
+    const saveInlineDates = async (idx, field, rawVal, inputEl) => {
+      if (!profiles[idx]) return;
+      const clean = String(rawVal || "").trim();
+      if (field === "birthYear") {
+        const digits = clean.replace(/\D/g, "").slice(0, 4);
+        if (inputEl.value !== digits) inputEl.value = digits;
+        profiles[idx].birthYear = digits;
+        const ok = !!normalizeYear(digits);
+        inputEl.classList.toggle("valid", ok);
+        inputEl.classList.toggle("invalid", !!digits && !ok);
+      } else {
+        profiles[idx].cardExpiry = clean;
+        const ok = !!clean && validExpiry(clean);
+        inputEl.classList.toggle("valid", ok);
+        inputEl.classList.toggle("invalid", !!clean && !ok);
+      }
+      if (idx === active) profile = profiles[idx];
+      await chrome.storage.local.set({ profiles });
+      if (idx === active && pageKind() === "applicant") {
+        applyProfile({ report: false, clearEmptyDates: true });
+      }
+    };
+
+    info.querySelectorAll("[data-edit-birth]").forEach(inp => {
+      const idx = Number(inp.dataset.editBirth);
+      inp.addEventListener("click", ev => ev.stopPropagation());
+      inp.addEventListener("input", () => saveInlineDates(idx, "birthYear", inp.value, inp));
+      inp.addEventListener("blur", async () => {
+        if (!profiles[idx]) return;
+        const normY = normalizeYear(inp.value);
+        if (normY) {
+          inp.value = normY;
+          profiles[idx].birthYear = normY;
+          if (idx === active) profile = profiles[idx];
+          await chrome.storage.local.set({ profiles });
+        }
+      });
+    });
+
+    info.querySelectorAll("[data-edit-expiry]").forEach(inp => {
+      const idx = Number(inp.dataset.editExpiry);
+      inp.addEventListener("click", ev => ev.stopPropagation());
+      inp.addEventListener("input", () => saveInlineDates(idx, "cardExpiry", inp.value, inp));
+      inp.addEventListener("blur", async () => {
+        if (!profiles[idx]) return;
+        const raw = inp.value.trim();
+        if (raw && validExpiry(raw)) {
+          const normE = normalizeExpiry(raw);
+          inp.value = normE;
+          profiles[idx].cardExpiry = normE;
+          inp.classList.add("valid");
+          inp.classList.remove("invalid");
+          if (idx === active) profile = profiles[idx];
+          await chrome.storage.local.set({ profiles });
+          if (idx === active && pageKind() === "applicant") {
+            applyProfile({ report: false, clearEmptyDates: true });
+          }
+        }
+      });
+    });
 
     info.querySelectorAll("[data-delete-profile]").forEach(btn =>
       btn.addEventListener("click", async ev => {
@@ -1701,6 +1778,13 @@
 #exas-v5-panel .exas-entry-doc.bad{color:#be123c!important}
 #exas-v5-panel .exas-entry-warn{display:block!important;font-size:11px!important;color:#be123c!important;margin-top:2px!important}
 #exas-v5-panel .exas-entry-meta{display:block!important;font-size:11px!important;color:#475569!important;margin-top:2px!important}
+#exas-v5-panel .exas-entry-dates{display:grid!important;grid-template-columns:78px 1fr!important;gap:6px!important;margin-top:6px!important;padding-top:6px!important;border-top:1px dashed #cbd5e1!important}
+#exas-v5-panel .exas-inline-field{display:flex!important;flex-direction:column!important;gap:2px!important;margin:0!important}
+#exas-v5-panel .exas-inline-field span{font-size:9.5px!important;font-weight:800!important;letter-spacing:.3px!important;text-transform:uppercase!important;color:#0f766e!important}
+#exas-v5-panel .exas-inline-input{display:block!important;width:100%!important;padding:4px 6px!important;border:1px solid #cbd5e1!important;border-radius:6px!important;background:#fff!important;color:#0f172a!important;font:700 11px ui-monospace,Consolas,monospace!important;outline:none!important}
+#exas-v5-panel .exas-inline-input:focus{border-color:#2563eb!important;box-shadow:0 0 0 2px rgba(37,99,235,.18)!important}
+#exas-v5-panel .exas-inline-input.valid{border-color:#10b981!important;background:#f0fdf4!important;color:#065f46!important}
+#exas-v5-panel .exas-inline-input.invalid{border-color:#f43f5e!important;background:#fff1f2!important;color:#9f1239!important}
 #exas-v5-panel .exas-del-btn{width:27px!important;height:27px!important;flex:0 0 27px!important;border:1px solid #fecdd3!important;border-radius:7px!important;background:#fff1f2!important;color:#be123c!important;font:800 11px system-ui!important;cursor:pointer!important}
 #exas-v5-panel .exas-del-btn:hover{background:#ffe4e6!important}
 #exas-v5-panel .exas-empty{padding:11px!important;background:#fff!important;border:1px dashed #94a3b8!important;border-radius:10px!important;font-size:12px!important;color:#475569!important;line-height:1.45!important}
@@ -1823,6 +1907,7 @@
   function isEditingPanel() {
     const ae = document.activeElement;
     if (!ae) return false;
+    if (ae.classList && ae.classList.contains("exas-inline-input")) return true;
     return ["exas-bulk-input", "exas-set-offices", "exas-set-contact", "exas-new-birth", "exas-new-expiry"].includes(ae.id);
   }
 
