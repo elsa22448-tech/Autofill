@@ -31,23 +31,29 @@
     "VALENCIA", "VALLADOLID", "ZAMORA", "ZARAGOZA"
   ].sort((a, b) => b.length - a.length);
 
-  function splitTrailingProvince(rawLeft) {
+  function splitTrailingProvince(rawLeft, smashedOnly = false) {
     const trimmed = String(rawLeft || "").trim();
     if (!trimmed) return { prevName: "", prov: "" };
     const lowLeft = normCompact(trimmed);
     for (const p of SPAIN_PROVINCES) {
       const lp = normCompact(p);
+      if (lowLeft === lp) {
+        return { prevName: "", prov: upper(trimmed) };
+      }
       if (lowLeft.length > lp.length && lowLeft.endsWith(lp)) {
         const cutIdx = trimmed.length - p.length;
-        const prevPart = trimmed.slice(0, cutIdx).trim();
+        const rawBefore = trimmed.slice(0, cutIdx);
+        const prevPart = rawBefore.trim();
         const provPart = trimmed.slice(cutIdx).trim();
-        const beforeChar = trimmed[cutIdx - 1] || "";
+        const beforeChar = rawBefore[rawBefore.length - 1] || "";
         const firstProvChar = provPart[0] || "";
+        const hasSpaceBefore = /\s/.test(beforeChar);
+        if (smashedOnly && hasSpaceBefore) continue;
         const isBoundary =
-          /\s/.test(beforeChar) ||
-          (/[a-zñáéíóúü]/.test(beforeChar) && /[A-ZÁÉÍÓÚÑ]/.test(firstProvChar)) ||
+          hasSpaceBefore ||
+          (/[a-zñáéíóúü0-9]/.test(beforeChar) && /[A-ZÁÉÍÓÚÑ]/.test(firstProvChar)) ||
           (/[A-ZÁÉÍÓÚÑ]/.test(beforeChar) && /[A-ZÁÉÍÓÚÑ]/.test(firstProvChar) && /[a-záéíóúñ]/.test(provPart[1] || "")) ||
-          prevPart.length >= 4;
+          (!smashedOnly && prevPart.length >= 4);
         if (prevPart && isBoundary) {
           return { prevName: prevPart, prov: upper(provPart) };
         }
@@ -94,14 +100,28 @@
     return day >= 1 && day <= 31 && mon >= 1 && mon <= 12 && yr >= 1990 && yr <= 2100;
   }
 
+  function isOfficeLike(val) {
+    const clean = String(val || "").trim();
+    if (!clean) return false;
+    if (/^any\s*office$/i.test(clean) || /^cualquier/i.test(clean)) return true;
+    return /\b(?:oex|oficina|comisaria|sede|cnp|ebani|policia|brigada|avda|calle|c\/)\b/i.test(clean) || /\d/.test(clean);
+  }
+
   function assignTailExtras(rec, extras) {
+    const nameNorm = norm(rec.fullName || "");
     (extras || []).forEach(val => {
       const clean = String(val || "").trim();
       if (!clean) return;
+      // Ignore duplicate Passport Name matching fullName
+      if (nameNorm && norm(clean) === nameNorm) return;
       if (!rec.birthYear && /^(?:19|20)\d{2}$/.test(clean)) {
         rec.birthYear = clean;
       } else if (!rec.cardExpiry && validExpiry(clean)) {
         rec.cardExpiry = normalizeExpiry(clean);
+      } else if (isOfficeLike(clean)) {
+        if (!rec.offices) {
+          rec.offices = /^any\s*office$/i.test(clean) ? "cualquier" : upper(clean);
+        }
       } else if (!rec.nationality) {
         rec.nationality = upper(clean);
       }
@@ -114,11 +134,11 @@
     text = text.replace(/\t+/g, ",");
     if (!text.includes(",") && text.includes(";")) text = text.replace(/;/g, ",");
     text = text.replace(
-      /^\s*provincia\s*,\s*tr[aá]mite\s*,\s*(?:nie|dni|doc(?:ument)?|document\s*number|pasaporte)\s*,\s*(?:full\s*)?(?:name|nombre)(?:\s*,\s*(?:nacimiento|birth\s*year|a[ñn]o|caducidad|expiry|nationality|nacionalidad|pa[ií]s))*\s*/i,
+      /^\s*provincia\s*,\s*tr[aá]mite\s*,\s*(?:nie|dni|doc(?:ument)?|document\s*number|pasaporte|passport)(?:\s*\/\s*(?:nie|dni|pasaporte|passport))?\s*,\s*(?:full\s*)?(?:name|nombre)(?:\s*,\s*(?:passport\s*name|date\s*of\s*birth|dob|nacimiento|birth\s*year|a[ñn]o(?:\s*de\s*nacimiento)?|expiry(?:\s*date)?|card\s*expiry|fecha(?:\s*de)?\s*caducidad|caducidad|office|oficina|nationality|nacionalidad|pa[ií]s|phone|tel[eé]fono|email))*\s*/i,
       ""
     );
 
-    const docRe = /,\s*([XYZxyz]\d{7}[A-Za-z]|\d{8}[A-Za-z])\s*,/g;
+    const docRe = /,\s*([XYZxyz]\d{7}[A-Za-z]|\d{8}[A-Za-z]|(?=(?:[A-Za-z]*\d){4})[A-Za-z0-9]{6,15})\s*,(?=\s*[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/g;
     const matches = [...text.matchAll(docRe)];
 
     if (matches.length > 0) {
@@ -141,7 +161,8 @@
         if (i === 0) {
           const parts = between.split(",").map(s => s.trim()).filter(Boolean);
           if (parts.length >= 2) {
-            thisProv = upper(parts[parts.length - 2]);
+            const pSplit = splitTrailingProvince(parts[parts.length - 2], true);
+            thisProv = pSplit.prov || upper(parts[parts.length - 2]);
             thisTram = upper(parts[parts.length - 1]);
           } else if (parts.length === 1) {
             thisTram = upper(parts[0]);
@@ -155,7 +176,8 @@
           prevExtras = prevParts.slice(1);
           const nextParts = nextPrefix.split(",").map(s => s.trim()).filter(Boolean);
           if (nextParts.length >= 2) {
-            thisProv = upper(nextParts[nextParts.length - 2]);
+            const pSplit = splitTrailingProvince(nextParts[nextParts.length - 2], true);
+            thisProv = pSplit.prov || upper(nextParts[nextParts.length - 2]);
             thisTram = upper(nextParts[nextParts.length - 1]);
           } else if (nextParts.length === 1) {
             thisTram = upper(nextParts[0]);
@@ -164,12 +186,24 @@
           const parts = between.split(",").map(s => s.trim()).filter(Boolean);
           if (parts.length >= 3) {
             prevName = parts[0];
-            thisProv = upper(parts[parts.length - 2]);
             thisTram = upper(parts[parts.length - 1]);
-            prevExtras = parts.slice(1, -2);
+            const provCand = parts[parts.length - 2];
+            const exactCheck = splitTrailingProvince(provCand, false);
+            if (!exactCheck.prevName && exactCheck.prov) {
+              thisProv = exactCheck.prov;
+              prevExtras = parts.slice(1, -2);
+            } else {
+              const smashed = splitTrailingProvince(provCand, true);
+              if (smashed.prov) {
+                thisProv = smashed.prov;
+                prevExtras = [...parts.slice(1, -2), ...(smashed.prevName ? [smashed.prevName] : [])];
+              } else {
+                prevExtras = parts.slice(1, -1);
+              }
+            }
           } else if (parts.length === 2) {
             thisTram = upper(parts[1]);
-            const split = splitTrailingProvince(parts[0]);
+            const split = splitTrailingProvince(parts[0], false);
             prevName = split.prevName;
             thisProv = split.prov;
           } else if (parts.length === 1) {
@@ -1346,8 +1380,8 @@
           profiles[existingIdx] = {
             ...profiles[existingIdx],
             ...item,
-            offices: profiles[existingIdx].offices || item.offices,
-            nationality: item.nationality || profiles[existingIdx].nationality,
+            offices: item.offices || profiles[existingIdx].offices,
+            nationality: item.nationality || (norm(profiles[existingIdx].nationality) === norm(item.fullName || profiles[existingIdx].fullName) ? "" : profiles[existingIdx].nationality),
             birthYear: item.birthYear || profiles[existingIdx].birthYear || "",
             cardExpiry: item.cardExpiry || profiles[existingIdx].cardExpiry || "",
             phone: profiles[existingIdx].phone || item.phone,
@@ -1785,7 +1819,7 @@
 #exas-v5-panel .exas-inline-input:focus{border-color:#2563eb!important;box-shadow:0 0 0 2px rgba(37,99,235,.18)!important}
 #exas-v5-panel .exas-inline-input.valid{border-color:#10b981!important;background:#f0fdf4!important;color:#065f46!important}
 #exas-v5-panel .exas-inline-input.invalid{border-color:#f43f5e!important;background:#fff1f2!important;color:#9f1239!important}
-#exas-v5-panel .exas-del-btn{width:27px!important;height:27px!important;flex:0 0 27px!important;border:1px solid #fecdd3!important;border-radius:7px!important;background:#fff1f2!important;color:#be123c!important;font:800 11px system-ui!important;cursor:pointer!important}
+#exas-v5-panel .exas-del-btn{width:27px!important;min-width:27px!important;max-width:27px!important;height:27px!important;padding:0!important;line-height:1!important;flex:0 0 27px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;border:1px solid #fecdd3!important;border-radius:7px!important;background:#fff1f2!important;color:#be123c!important;font:800 12px/1 system-ui!important;cursor:pointer!important}
 #exas-v5-panel .exas-del-btn:hover{background:#ffe4e6!important}
 #exas-v5-panel .exas-empty{padding:11px!important;background:#fff!important;border:1px dashed #94a3b8!important;border-radius:10px!important;font-size:12px!important;color:#475569!important;line-height:1.45!important}
 #exas-v5-panel .exas-empty-sm{font-size:11px!important;color:#64748b!important;padding:4px 2px!important}
