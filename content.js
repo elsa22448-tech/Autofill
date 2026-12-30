@@ -1399,7 +1399,7 @@
       if (firstProv) {
         panelProvince = firstProv;
         lastProvince = firstProv;
-        userPickedFilter = false;
+        userPickedFilter = true;
       }
       if (firstTram) {
         panelTramite = firstTram;
@@ -1561,7 +1561,7 @@
       profile = profiles[active];
       panelProvince = provVal;
       lastProvince = provVal;
-      userPickedFilter = false;
+      userPickedFilter = true;
       if (newEntry.tramites) {
         const firstTram = profileTramites(newEntry)[0] || "";
         if (firstTram) {
@@ -1584,17 +1584,19 @@
 
     info.querySelectorAll("[data-prov]").forEach(btn =>
       btn.addEventListener("click", async () => {
-        panelProvince = btn.dataset.prov;
-        userPickedFilter = panelProvince === "__ALL__" || panelProvince === "__UNASSIGNED__";
+        const picked = btn.dataset.prov;
+        panelProvince = picked;
+        userPickedFilter = true;
         panelTramite = "__ALL__";
         userPickedTramite = false;
         panelMsg = "";
-        if (!userPickedFilter) {
-          await saveLastProvince(panelProvince);
+        const isSpecial = picked === "__ALL__" || picked === "__UNASSIGNED__";
+        if (!isSpecial) {
           if (pageKind() === "province") {
-            const selected = selectByContext([panelProvince], ["provincia", "province"]);
+            const selected = selectByContext([picked], ["provincia", "province"]);
             if (selected) setStatusMessage(`Provincia selected: ${selected}. Now pick a Trámite.`, "ok");
           }
+          await saveLastProvince(picked);
         }
         panelHTML();
       })
