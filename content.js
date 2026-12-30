@@ -795,13 +795,13 @@
     const prefix = fullNumber.slice(0, -3);
     const last3 = fullNumber.slice(-3);
 
-    // 260ms per digit remove (780ms total): 260, 520, 780ms
+    // 250ms per digit remove (750ms total): 250, 500, 750ms
     const removeSteps = [
       prefix + last3.slice(0, 2),
       prefix + last3.slice(0, 1),
       prefix
     ];
-    // 260ms per digit re-type (780ms total): 1040, 1300, 1560ms
+    // 250ms per digit re-type (750ms total): 1000, 1250, 1500ms
     const retypeSteps = [
       prefix + last3.slice(0, 1),
       prefix + last3.slice(0, 2),
@@ -815,7 +815,7 @@
         phoneInput.value = val;
         phoneInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
         fire(phoneInput, ["keyup"]);
-      }, (i + 1) * 260);
+      }, (i + 1) * 250);
       phoneCycleTimers.push(t);
     });
 
@@ -827,7 +827,7 @@
         phoneInput.value = val;
         phoneInput.dispatchEvent(new KeyboardEvent("keydown", { key: ch, bubbles: true }));
         fire(phoneInput, ["keyup"]);
-      }, 780 + (i + 1) * 260);
+      }, 750 + (i + 1) * 250);
       phoneCycleTimers.push(t);
     });
   }
@@ -1148,7 +1148,7 @@
       }
     }
 
-    // Paste ONE random saved phone immediately, remove last 3 digits (260ms each), retype (260ms each) — ONCE only.
+    // Paste ONE random saved phone immediately, remove last 3 digits (250ms each), retype (250ms each) — ONCE only.
     // NEVER click Siguiente on the contact page.
     if (phones.length && phoneInput && (forceRetype || !state.phoneDone)) {
       const curDigits = (phoneInput.value || "").replace(/\D/g, "");
@@ -1164,7 +1164,7 @@
           state.phoneDone = true;
           state.phone = chosenPhone;
           last.phone = chosenPhone;
-          notes.push(`Phone: ${chosenPhone} (260ms/digit rm & retype)`);
+          notes.push(`Phone: ${chosenPhone} (250ms/digit rm & retype)`);
           changed = true;
         }
       }
