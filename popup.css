@@ -30,8 +30,4 @@ button:active{transform:scale(.98)}
 .val-hint{font-size:11px;margin-top:4px;min-height:14px}
 .val-hint.ok{color:#047857;font-weight:700}
 .val-hint.err{color:#be123c;font-weight:700}
-.chip-list{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0;max-height:96px;overflow:auto}
-.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:7px;background:linear-gradient(135deg,#e0f2fe,#dbeafe);border:1px solid #93c5fd;color:#1e3a8a;font:700 11px ui-monospace,Consolas,monospace}
-.chip.email{background:linear-gradient(135deg,#d1fae5,#ccfbf1);border-color:#6ee7b7;color:#065f46}
-.chip-del{border:0;background:transparent;color:#be123c;font:800 12px system-ui;padding:0 1px;margin:0;cursor:pointer;line-height:1;flex:0 0 auto;box-shadow:none}
 #status{min-height:18px;color:#047857;font-size:12px;font-weight:700;margin-top:8px}
