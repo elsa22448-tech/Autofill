@@ -6,7 +6,9 @@ let active = 0;
 let selectedProvFilter = "__ALL__";
 let selectedTramFilter = "__ALL__";
 let globalSettings = {
-  offices: "",
+  offices: "cualquier",
+  officesInitialized: false,
+  defaultCountry: "ANGOLA",
   phones: [],
   emails: [],
   phone: "",
@@ -492,6 +494,7 @@ function renderContactChips() {
 
 function writeGlobalSettings() {
   $("globalOffices").value = globalSettings.offices || "";
+  if ($("defaultCountry")) $("defaultCountry").value = typeof globalSettings.defaultCountry === "string" ? globalSettings.defaultCountry : "ANGOLA";
   $("autoNextOffice").checked = globalSettings.autoNextOffice !== false;
   renderContactChips();
 }
@@ -518,6 +521,8 @@ function importContactList(raw, alsoSaveOffice = true) {
 
   globalSettings = {
     offices: alsoSaveOffice ? ($("globalOffices").value || "").trim() : globalSettings.offices,
+    officesInitialized: alsoSaveOffice ? true : !!globalSettings.officesInitialized,
+    defaultCountry: alsoSaveOffice && $("defaultCountry") ? upper(($("defaultCountry").value ?? "").trim()) : (globalSettings.defaultCountry ?? "ANGOLA"),
     phones: nextPhones,
     emails: nextEmails,
     phone: "",
@@ -650,7 +655,7 @@ function runBulkImport(raw) {
       profiles[existingIdx] = {
         ...profiles[existingIdx],
         ...item,
-        offices: profiles[existingIdx].offices || item.offices,
+        offices: item.offices || profiles[existingIdx].offices,
         nationality: item.nationality || profiles[existingIdx].nationality,
         birthYear: item.birthYear || profiles[existingIdx].birthYear || "",
         cardExpiry: item.cardExpiry || profiles[existingIdx].cardExpiry || "",
@@ -825,7 +830,7 @@ chrome.storage.local.get(
     prefs: null,
     lastProvince: "",
     lastTramite: "",
-    globalSettings: { offices: "", phones: [], emails: [], phone: "", email: "", autoNextOffice: true }
+    globalSettings: { offices: "cualquier", officesInitialized: false, defaultCountry: "ANGOLA", phones: [], emails: [], phone: "", email: "", autoNextOffice: true }
   },
   d => {
     profiles = Array.isArray(d.profiles) ? d.profiles : [];
@@ -845,8 +850,14 @@ chrome.storage.local.get(
       const de = String(rawGs.email).trim();
       if (de && !migratedEmails.some(e => e.toLowerCase() === de.toLowerCase())) migratedEmails.push(de);
     }
+    const offInit = !!rawGs.officesInitialized;
+    const resolvedMainOffice = typeof rawGs.offices === "string"
+      ? (offInit || rawGs.offices.trim() ? rawGs.offices : "cualquier")
+      : "cualquier";
     globalSettings = {
-      offices: rawGs.offices || "",
+      offices: resolvedMainOffice,
+      officesInitialized: offInit,
+      defaultCountry: typeof rawGs.defaultCountry === "string" ? rawGs.defaultCountry : "ANGOLA",
       phones: migratedPhones,
       emails: migratedEmails,
       phone: "",
@@ -868,8 +879,14 @@ chrome.storage.local.get(
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.globalSettings?.newValue) {
     const rawGs = changes.globalSettings.newValue;
+    const offInit = !!rawGs.officesInitialized;
+    const resolvedMainOffice = typeof rawGs.offices === "string"
+      ? (offInit || rawGs.offices.trim() ? rawGs.offices : "cualquier")
+      : "cualquier";
     globalSettings = {
-      offices: rawGs.offices || "",
+      offices: resolvedMainOffice,
+      officesInitialized: offInit,
+      defaultCountry: typeof rawGs.defaultCountry === "string" ? rawGs.defaultCountry : "ANGOLA",
       phones: Array.isArray(rawGs.phones) ? [...rawGs.phones] : [],
       emails: Array.isArray(rawGs.emails) ? [...rawGs.emails] : [],
       phone: "",
@@ -880,11 +897,40 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+if ($("globalOffices")) {
+  $("globalOffices").addEventListener("input", () => {
+    globalSettings = {
+      ...globalSettings,
+      offices: $("globalOffices").value.trim(),
+      officesInitialized: true
+    };
+    chrome.storage.local.set({ globalSettings });
+  });
+}
+
+if ($("defaultCountry")) {
+  $("defaultCountry").addEventListener("input", () => {
+    const el = $("defaultCountry");
+    const a = el.selectionStart;
+    const b = el.selectionEnd;
+    const v = upper(el.value);
+    if (el.value !== v) {
+      el.value = v;
+      try { el.setSelectionRange(a, b); } catch (_) {}
+    }
+    globalSettings = { ...globalSettings, defaultCountry: v.trim() };
+    chrome.storage.local.set({ globalSettings });
+  });
+}
+
 $("provinceFilter").addEventListener("change", () => {
   profiles[active] = readForm();
   selectedProvFilter = $("provinceFilter").value;
-  selectedTramFilter = "__ALL__";
-  const extra = { lastTramite: "" };
+  const provTrams = selectedProvFilter !== "__ALL__" && selectedProvFilter !== "__UNASSIGNED__"
+    ? getTramitesForProvince(selectedProvFilter)
+    : [];
+  selectedTramFilter = provTrams.length ? provTrams[0] : "__ALL__";
+  const extra = { lastTramite: selectedTramFilter === "__ALL__" ? "" : selectedTramFilter };
   if (selectedProvFilter !== "__ALL__" && selectedProvFilter !== "__UNASSIGNED__") {
     extra.lastProvince = selectedProvFilter;
   }

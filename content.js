@@ -324,7 +324,9 @@
   let lastProvince = "";
   let lastTramite = "";
   let globalSettings = {
-    offices: "",
+    offices: "cualquier",
+    officesInitialized: false,
+    defaultCountry: "ANGOLA",
     phones: [],
     emails: [],
     phone: "",
@@ -343,14 +345,76 @@
   let busy = false;
   const autoFillEnabled = true;
 
-  // One-shot guards so actions never repeat endlessly on MutationObserver ticks
+  // One-shot guards so actions never repeat endlessly on MutationObserver ticks or page reloads
   let officeSiguienteClicked = false;
+  let officeNextTimer = null;
   let contactProcessedKey = "";
   let phoneCycleTimers = [];
+  let manualPausedPage = "";
+  let lastObservedPageKind = "";
+  const CONTACT_DONE_KEY = "exas_contact_done_v1";
+
+  function clearOfficeNextTimer() {
+    if (officeNextTimer) {
+      clearTimeout(officeNextTimer);
+      officeNextTimer = null;
+    }
+  }
 
   function clearPhoneTimers() {
     phoneCycleTimers.forEach(id => clearTimeout(id));
     phoneCycleTimers = [];
+  }
+
+  function clearManualPause() {
+    manualPausedPage = "";
+  }
+
+  function pausePageForUser(kind = pageKind()) {
+    // Keep applicant (NIE/Name) and contact (Phone/Email) pages working normally;
+    // only pause automatic overrides on province / procedure (Trámite) / office pages.
+    if (kind === "province" || kind === "procedure" || kind === "office") {
+      manualPausedPage = kind;
+      if (kind === "office" || kind === "procedure") {
+        clearOfficeNextTimer();
+        officeSiguienteClicked = true;
+      }
+      return;
+    }
+    if (kind === "contact") {
+      // Stop any active remove/retype timer if user is manually typing in phone field,
+      // without blocking normal once-only contact autofill logic.
+      clearPhoneTimers();
+    }
+  }
+
+  function readContactState() {
+    try {
+      const raw = sessionStorage.getItem(CONTACT_DONE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch (_) {}
+    return { emailDone: false, phoneDone: false, userSubmitted: false, phone: "", email: "" };
+  }
+
+  function writeContactState(state) {
+    try {
+      sessionStorage.setItem(CONTACT_DONE_KEY, JSON.stringify({
+        emailDone: !!state.emailDone,
+        phoneDone: !!state.phoneDone,
+        userSubmitted: !!state.userSubmitted,
+        phone: state.phone || "",
+        email: state.email || "",
+        ts: Date.now()
+      }));
+    } catch (_) {}
+  }
+
+  function clearContactDone() {
+    contactProcessedKey = "";
+    try { sessionStorage.removeItem(CONTACT_DONE_KEY); } catch (_) {}
   }
 
   function context(e) {
@@ -564,8 +628,15 @@
     return "";
   }
 
+  function hasVisibleContactInputs() {
+    return [...document.querySelectorAll('input[type="tel"], input[type="email"]')]
+      .some(e => visible(e) && !e.closest("#exas-v5-panel"));
+  }
+
   function clickSiguienteOnce() {
     if (officeSiguienteClicked) return false;
+    // Never auto-click Siguiente on the phone/email (contact) page — user always clicks manually there.
+    if (pageKind() === "contact" || hasVisibleContactInputs()) return false;
     const btns = [...document.querySelectorAll('button, input[type="submit"], input[type="button"], a')]
       .filter(e => visible(e) && !e.disabled && !e.closest("#exas-v5-panel"));
     const nextBtn = btns.find(e => {
@@ -575,7 +646,11 @@
     });
     if (nextBtn) {
       officeSiguienteClicked = true;
-      setTimeout(() => {
+      clearOfficeNextTimer();
+      const expectedKind = pageKind();
+      officeNextTimer = setTimeout(() => {
+        officeNextTimer = null;
+        if (manualPausedPage === expectedKind) return;
         try {
           nextBtn.focus();
           nextBtn.click();
@@ -774,19 +849,20 @@
       !hasApplicantInput &&
       !hasProvSelect &&
       !hasTramiteSelect &&
+      !hasPhoneOrEmail &&
       (/oficina|oficinas|sede|comisaria|cita disponible|selecciona.*oficina|oex|cnp|siguiente/.test(b) ||
         officeRadios.some(r => /oficina|sede|comisaria|oex|cnp/.test(context(r))));
 
     if (hasTramiteSelect) return "procedure";
+    if (hasPhoneOrEmail && !hasApplicantInput) return "contact";
     if (hasOfficeSelect && !hasProvSelect) return "office";
     if (hasOfficeRadios) return "office";
     if (hasProvSelect) return "province";
-    if (hasPhoneOrEmail && !hasApplicantInput) return "contact";
     if (/por favor introduce los siguientes datos del solicitante|pais de nacionalidad|nombre y apellidos|tipo de documento/.test(b)) return "applicant";
     if (/selecciona oficina|oficinas disponibles/.test(b) && (hasOfficeSelect || officeRadios.length > 0)) return "office";
     if (/selecciona tramite|tramites oficinas de extranjeria|tramites policia nacional/.test(b)) return "procedure";
     if (/provincias disponibles|selecciona provincia/.test(b)) return "province";
-    if (/telefono|correo electronico|e mail/.test(b) && inputs.length) return "contact";
+    if (/telefono|correo electronico|e mail/.test(b) && inputs.length && !/resumen|justificante|cita confirmada|hora disponible|citas disponibles|fecha y hora/.test(b)) return "contact";
     if (/cita previa extranjeria/.test(b)) return "portal";
     return "other";
   }
@@ -1022,10 +1098,22 @@
     const phones = savedPhonesList();
     const emails = savedEmailsList();
     const key = `${location.pathname}|${phones.join(",")}|${emails.join(",")}`;
-    if (!forceRetype && contactProcessedKey === key) return;
+    const state = forceRetype
+      ? { emailDone: false, phoneDone: false, userSubmitted: false, phone: "", email: "" }
+      : readContactState();
 
-    const chosenPhone = pickRandom(phones);
-    const chosenEmail = pickRandom(emails);
+    if (!forceRetype) {
+      if (state.userSubmitted) return;
+      if (contactProcessedKey === key) return;
+      const emailSatisfied = !emails.length || state.emailDone;
+      const phoneSatisfied = !phones.length || state.phoneDone;
+      if (emailSatisfied && phoneSatisfied) {
+        if (state.email && !last.email) last.email = state.email;
+        if (state.phone && !last.phone) last.phone = state.phone;
+        contactProcessedKey = key;
+        return;
+      }
+    }
 
     const byCtxEmail = findAllByContext(["correo", "email", "e mail"]);
     const byTypeEmail = [...document.querySelectorAll('input[type="email"]')]
@@ -1036,32 +1124,69 @@
       [...document.querySelectorAll('input[type="tel"]')].find(e => visible(e) && !e.disabled && !e.readOnly && !e.closest("#exas-v5-panel")) ||
       findByContext(["telefono", "movil", "phone", "tel"]);
 
-    let didAnything = false;
+    let changed = false;
 
-    // Fill ALL visible email fields (both Email and Confirm/Repetir Email) with the SAME selected email.
-    if (chosenEmail && uniqueEmailInputs.length) {
-      uniqueEmailInputs.forEach(inp => setField(inp, chosenEmail, true));
-      last.email = chosenEmail;
-      notes.push(`Email (${uniqueEmailInputs.length}): ${chosenEmail}`);
-      didAnything = true;
+    // Fill ALL visible email fields (both Email and Confirm/Repetir Email) with the SAME selected email once.
+    if (emails.length && uniqueEmailInputs.length && (forceRetype || !state.emailDone)) {
+      const existingEmail = uniqueEmailInputs.map(i => (i.value || "").trim()).find(Boolean) || "";
+      const allFilled = uniqueEmailInputs.every(i => (i.value || "").trim().length > 0);
+      if (!forceRetype && allFilled && existingEmail) {
+        state.emailDone = true;
+        state.email = existingEmail;
+        last.email = existingEmail;
+        changed = true;
+      } else {
+        const chosenEmail = pickRandom(emails);
+        if (chosenEmail) {
+          uniqueEmailInputs.forEach(inp => setField(inp, chosenEmail, true));
+          state.emailDone = true;
+          state.email = chosenEmail;
+          last.email = chosenEmail;
+          notes.push(`Email (${uniqueEmailInputs.length}): ${chosenEmail}`);
+          changed = true;
+        }
+      }
     }
 
-    // Paste phone immediately, remove last 3 digits 1-by-1 (260ms each = 780ms), retype 1-by-1 (260ms each = 780ms).
+    // Paste ONE random saved phone immediately, remove last 3 digits (260ms each), retype (260ms each) — ONCE only.
     // NEVER click Siguiente on the contact page.
-    if (chosenPhone && phoneInput) {
-      fillPhoneWithRetype(phoneInput, chosenPhone);
-      last.phone = chosenPhone;
-      notes.push(`Phone: ${chosenPhone} (260ms/digit rm & retype)`);
-      didAnything = true;
+    if (phones.length && phoneInput && (forceRetype || !state.phoneDone)) {
+      const curDigits = (phoneInput.value || "").replace(/\D/g, "");
+      if (!forceRetype && curDigits && phones.some(p => p === curDigits || curDigits.endsWith(p))) {
+        state.phoneDone = true;
+        state.phone = curDigits;
+        last.phone = curDigits;
+        changed = true;
+      } else {
+        const chosenPhone = pickRandom(phones);
+        if (chosenPhone) {
+          fillPhoneWithRetype(phoneInput, chosenPhone);
+          state.phoneDone = true;
+          state.phone = chosenPhone;
+          last.phone = chosenPhone;
+          notes.push(`Phone: ${chosenPhone} (260ms/digit rm & retype)`);
+          changed = true;
+        }
+      }
     }
 
-    if (didAnything) {
-      contactProcessedKey = key;
+    if (changed) {
+      writeContactState(state);
+      const emailDoneNow = !emails.length || state.emailDone;
+      const phoneDoneNow = !phones.length || state.phoneDone;
+      if (emailDoneNow && phoneDoneNow) {
+        contactProcessedKey = key;
+      }
     }
   }
 
-  function applyProfile(opts = { report: false, forceContact: false }) {
+  function applyProfile(opts = { report: false, forceContact: false, manual: false }) {
     const k = pageKind();
+    if (opts.manual) {
+      clearManualPause();
+    } else if (manualPausedPage && manualPausedPage === k) {
+      return;
+    }
     const notes = [];
 
     if (k === "province" && profile) {
@@ -1080,7 +1205,8 @@
     }
 
     if (k === "procedure") {
-      applyOfficeSelection(notes, true);
+      // On Trámite page, pre-select office without auto-clicking Siguiente so user can change Prefer Oficina freely
+      applyOfficeSelection(notes, false);
       if (profile) {
         const tramPrefs = [
           ...(panelTramite && panelTramite !== "__ALL__" && panelTramite !== "__UNASSIGNED__" ? [panelTramite] : []),
@@ -1130,7 +1256,9 @@
         return;
       }
 
-      const n = selectByContext(lines(profile.nationality), ["nacionalidad", "pais de nacionalidad"]);
+      const entryNats = lines(profile.nationality);
+      const defaultNats = lines(globalSettings.defaultCountry ?? "ANGOLA");
+      const n = selectByContext(entryNats.length ? entryNats : defaultNats, ["nacionalidad", "pais de nacionalidad"]);
       if (n) {
         last.nationality = n;
         notes.push(`Nationality: ${n}`);
@@ -1168,6 +1296,11 @@
         setField(expInput, "", true);
         last.cardExpiry = "";
       }
+    }
+
+    if (k === "province" || k === "procedure" || k === "applicant" || k === "office") {
+      clearPhoneTimers();
+      clearContactDone();
     }
 
     if (k === "contact") {
@@ -1235,6 +1368,8 @@
     h += `<label class="exas-label" for="exas-set-offices">Main Office Fallback (all provincias — used if entry Prefer Oficina is empty; e.g. <code>cualquier</code>)</label>`;
     h += `<input id="exas-set-offices" class="exas-input" value="${esc(curOffices)}" placeholder="cualquier">`;
     h += `<label class="exas-check-label"><input type="checkbox" id="exas-set-autonext"${globalSettings.autoNextOffice ? " checked" : ""}> Auto-click <b>Siguiente</b> once after office match</label>`;
+    h += `<label class="exas-label" for="exas-set-country" style="margin-top:8px">Default País / Nacionalidad (change anytime)</label>`;
+    h += `<input id="exas-set-country" class="exas-input" value="${esc(globalSettings.defaultCountry ?? "ANGOLA")}" placeholder="ANGOLA">`;
     h += `<label class="exas-label" for="exas-set-contact" style="margin-top:8px">Phone &amp; Email List (1 field — auto-splits &amp; saves on paste)</label>`;
     h += `<textarea id="exas-set-contact" class="exas-textarea exas-quick-ta" placeholder="612345678, ali@gmail.com&#10;699887766, test@yahoo.com">${esc(contactDraft)}</textarea>`;
     h += `<div class="exas-saved-counts">Saved: <b>${curPhones.length}</b> ${curPhones.length === 1 ? "phone" : "phones"} · <b>${curEmails.length}</b> ${curEmails.length === 1 ? "email" : "emails"}</div>`;
@@ -1271,7 +1406,7 @@
       h += `<label class="exas-label">Card Expiry<input id="exas-new-expiry" class="exas-input" placeholder="dd/mm/aaaa"></label>`;
       h += `</div>`;
       h += `<label class="exas-label">Prefer Oficina (optional)<input id="exas-new-office" class="exas-input" placeholder="e.g. rambla, igualada (empty = use Main Office)"></label>`;
-      h += `<label class="exas-label">Nationality (optional)<input id="exas-new-nat" class="exas-input" placeholder="e.g. PAKISTAN"></label>`;
+      h += `<label class="exas-label">Nationality (optional)<input id="exas-new-nat" class="exas-input" value="${esc(globalSettings.defaultCountry ?? "ANGOLA")}" placeholder="e.g. ANGOLA"></label>`;
       h += `<button type="button" class="exas-save-entry" id="exas-save-entry">Save Entry</button>`;
       h += `</div>`;
     }
@@ -1424,9 +1559,12 @@
 
       const officesVal = alsoSaveOffice ? ($("exas-set-offices")?.value || "").trim() : globalSettings.offices;
       const autoNextVal = alsoSaveOffice ? !!$("exas-set-autonext")?.checked : globalSettings.autoNextOffice;
+      const countryVal = alsoSaveOffice ? upper(($("exas-set-country")?.value ?? "").trim()) : (globalSettings.defaultCountry ?? "ANGOLA");
 
       globalSettings = {
         offices: officesVal,
+        officesInitialized: alsoSaveOffice ? true : !!globalSettings.officesInitialized,
+        defaultCountry: countryVal,
         phones: nextPhones,
         emails: nextEmails,
         phone: "",
@@ -1435,24 +1573,24 @@
       };
       contactDraft = "";
       officeSiguienteClicked = false;
-      contactProcessedKey = "";
+      if (addedP || addedE) clearContactDone();
       await chrome.storage.local.set({ globalSettings });
 
       if (addedP || addedE) {
         setStatusMessage(`Saved! +${addedP} phone, +${addedE} email (${nextPhones.length} phones, ${nextEmails.length} emails total).`, "ok");
+        applyProfile({ report: false, forceContact: true, manual: true });
       } else if (alsoSaveOffice) {
         setStatusMessage("Office & Contact settings saved!", "ok");
       } else {
         setStatusMessage("No new phone numbers or emails found.", "err");
       }
-      applyProfile({ report: false, forceContact: true });
       panelHTML();
     };
 
     const mainOffInput = $("exas-set-offices");
     if (mainOffInput) {
       mainOffInput.addEventListener("input", async () => {
-        globalSettings = { ...globalSettings, offices: mainOffInput.value.trim() };
+        globalSettings = { ...globalSettings, offices: mainOffInput.value.trim(), officesInitialized: true };
         officeSiguienteClicked = false;
         await chrome.storage.local.set({ globalSettings });
       });
@@ -1463,6 +1601,21 @@
         globalSettings = { ...globalSettings, autoNextOffice: !!autoNextChk.checked };
         officeSiguienteClicked = false;
         await chrome.storage.local.set({ globalSettings });
+      });
+    }
+    const countryInput = $("exas-set-country");
+    if (countryInput) {
+      countryInput.addEventListener("input", async () => {
+        const a = countryInput.selectionStart;
+        const b = countryInput.selectionEnd;
+        const v = upper(countryInput.value);
+        if (countryInput.value !== v) {
+          countryInput.value = v;
+          try { countryInput.setSelectionRange(a, b); } catch (_) {}
+        }
+        globalSettings = { ...globalSettings, defaultCountry: v.trim() };
+        await chrome.storage.local.set({ globalSettings });
+        if (pageKind() === "applicant") applyProfile({ report: false, manual: true });
       });
     }
 
@@ -1494,7 +1647,7 @@
         const nextPhones = savedPhonesList();
         nextPhones.splice(idx, 1);
         globalSettings = { ...globalSettings, phones: nextPhones, phone: "" };
-        contactProcessedKey = "";
+        clearContactDone();
         await chrome.storage.local.set({ globalSettings });
         panelHTML();
       })
@@ -1507,7 +1660,7 @@
         const nextEmails = savedEmailsList();
         nextEmails.splice(idx, 1);
         globalSettings = { ...globalSettings, emails: nextEmails, email: "" };
-        contactProcessedKey = "";
+        clearContactDone();
         await chrome.storage.local.set({ globalSettings });
         panelHTML();
       })
@@ -1739,26 +1892,46 @@
         lastProvince: provVal,
         lastTramite: lastTramite
       });
-      applyProfile({ report: true });
+      applyProfile({ report: true, manual: true });
       if (!panelMsg) setStatusMessage(`Added & selected: ${fullNameVal || docNumVal}`, "ok");
       panelHTML();
     });
 
     info.querySelectorAll("[data-prov]").forEach(btn =>
       btn.addEventListener("click", async () => {
+        clearManualPause();
         const picked = btn.dataset.prov;
         panelProvince = picked;
         userPickedFilter = true;
-        panelTramite = "__ALL__";
-        userPickedTramite = false;
         panelMsg = "";
         const isSpecial = picked === "__ALL__" || picked === "__UNASSIGNED__";
         if (!isSpecial) {
+          const provTrams = tramitesForProvince(picked);
+          const autoTram = provTrams.length ? provTrams[0] : "__ALL__";
+          panelTramite = autoTram;
+          userPickedTramite = autoTram !== "__ALL__";
+          await saveLastProvince(picked);
+          await saveLastTramite(autoTram);
           if (pageKind() === "province") {
             const selected = selectByContext([picked], ["provincia", "province"]);
-            if (selected) setStatusMessage(`Provincia selected: ${selected}. Now pick a Trámite.`, "ok");
+            if (selected) {
+              setStatusMessage(
+                autoTram !== "__ALL__"
+                  ? `Provincia: ${selected} · Trámite: ${autoTram}`
+                  : `Provincia selected: ${selected}. Now pick a Trámite.`,
+                "ok"
+              );
+            }
+          } else if (pageKind() === "procedure" && autoTram !== "__ALL__") {
+            const t1 = selectByContext([autoTram], ["tramites oficinas", "tramite oficinas", "procedimiento"]);
+            const t2 = selectByContext([autoTram], ["tramites policia", "tramite policia"]);
+            const chosen = t1 || t2;
+            if (chosen) setStatusMessage(`Trámite selected: ${chosen}`, "ok");
           }
-          await saveLastProvince(picked);
+        } else {
+          panelTramite = "__ALL__";
+          userPickedTramite = false;
+          await saveLastTramite("__ALL__");
         }
         panelHTML();
       })
@@ -1766,6 +1939,7 @@
 
     info.querySelectorAll("[data-tramite]").forEach(btn =>
       btn.addEventListener("click", async () => {
+        clearManualPause();
         panelTramite = btn.dataset.tramite;
         userPickedTramite = true;
         panelMsg = "";
@@ -1804,7 +1978,7 @@
           lastProvince,
           lastTramite
         });
-        applyProfile({ report: true, clearEmptyDates: true });
+        applyProfile({ report: true, clearEmptyDates: true, manual: true });
         panelHTML();
       })
     );
@@ -1829,7 +2003,7 @@
       if (idx === active) profile = profiles[idx];
       await chrome.storage.local.set({ profiles });
       if (idx === active && pageKind() === "applicant") {
-        applyProfile({ report: false, clearEmptyDates: true });
+        applyProfile({ report: false, clearEmptyDates: true, manual: true });
       }
     };
 
@@ -1865,7 +2039,7 @@
           if (idx === active) profile = profiles[idx];
           await chrome.storage.local.set({ profiles });
           if (idx === active && pageKind() === "applicant") {
-            applyProfile({ report: false, clearEmptyDates: true });
+            applyProfile({ report: false, clearEmptyDates: true, manual: true });
           }
         }
       });
@@ -2111,7 +2285,8 @@
       $("exas-refresh").addEventListener("click", () => {
         panelMsg = "";
         officeSiguienteClicked = false;
-        applyProfile({ report: true, forceContact: true });
+        clearManualPause();
+        applyProfile({ report: true, forceContact: true, manual: true });
         panelHTML();
       });
     }
@@ -2122,7 +2297,7 @@
     const ae = document.activeElement;
     if (!ae) return false;
     if (ae.classList && ae.classList.contains("exas-inline-input")) return true;
-    return ["exas-bulk-input", "exas-set-offices", "exas-set-contact", "exas-new-birth", "exas-new-expiry", "exas-new-office"].includes(ae.id);
+    return ["exas-bulk-input", "exas-set-offices", "exas-set-country", "exas-set-contact", "exas-new-birth", "exas-new-expiry", "exas-new-office"].includes(ae.id);
   }
 
   async function load() {
@@ -2135,7 +2310,7 @@
         prefs: null,
         lastProvince: "",
         lastTramite: "",
-        globalSettings: { offices: "", phones: [], emails: [], phone: "", email: "", autoNextOffice: true }
+        globalSettings: { offices: "cualquier", officesInitialized: false, defaultCountry: "ANGOLA", phones: [], emails: [], phone: "", email: "", autoNextOffice: true }
       });
       profiles = Array.isArray(d.profiles) ? d.profiles : [];
       if (!profiles.length && d.prefs) profiles = [{ ...d.prefs, name: "Profile 1" }];
@@ -2152,8 +2327,15 @@
         const de = String(rawGs.email).trim();
         if (de && !migratedEmails.some(e => e.toLowerCase() === de.toLowerCase())) migratedEmails.push(de);
       }
+      const offInit = !!rawGs.officesInitialized;
+      const resolvedMainOffice =
+        typeof rawGs.offices === "string"
+          ? (offInit || rawGs.offices.trim() ? rawGs.offices : "cualquier")
+          : "cualquier";
       globalSettings = {
-        offices: rawGs.offices || "",
+        offices: resolvedMainOffice,
+        officesInitialized: offInit,
+        defaultCountry: typeof rawGs.defaultCountry === "string" ? rawGs.defaultCountry : "ANGOLA",
         phones: migratedPhones,
         emails: migratedEmails,
         phone: "",
@@ -2169,7 +2351,9 @@
         if (lastTramite && !userPickedTramite) panelTramite = lastTramite;
       }
       addUI();
-      if (autoFillEnabled) applyProfile({ report: false });
+      const kLoad = pageKind();
+      lastObservedPageKind = kLoad;
+      if (autoFillEnabled && manualPausedPage !== kLoad) applyProfile({ report: false });
       const panel = $("exas-v5-panel");
       if (panel && !panel.hidden && !addFormOpen && !isEditingPanel()) panelHTML();
     } finally {
@@ -2177,11 +2361,15 @@
     }
   }
 
-  // Track manual province and trámite selection on the page.
+  // Respect ANY manual user change on the website: immediately pause autofill, phone timers,
+  // and office auto-click for the current page so the user can edit freely without interference.
   document.addEventListener("change", ev => {
     const e = ev.target;
+    if (!(e instanceof Element) || e.closest("#exas-v5-panel")) return;
+    if (ev.isTrusted && (e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement || e instanceof HTMLSelectElement)) {
+      pausePageForUser(pageKind());
+    }
     if (!(e instanceof HTMLSelectElement)) return;
-    if (e.closest("#exas-v5-panel")) return;
     const ctx = context(e);
     const text = e.value ? e.selectedOptions?.[0]?.textContent?.trim() || "" : "";
     if (!text) return;
@@ -2191,31 +2379,102 @@
       userPickedTramite = false;
       panelProvince = upper(text);
       panelTramite = "__ALL__";
-      saveLastProvince(text);
       const panel = $("exas-v5-panel");
       if (panel && !panel.hidden && !addFormOpen && !isEditingPanel()) panelHTML();
     } else if (/tramites policia|tramite oficinas|tramite|procedimiento/.test(ctx)) {
       userPickedTramite = true;
       panelTramite = upper(text);
-      saveLastTramite(text);
     }
   }, true);
 
-  // Uppercase manually typed applicant text (document number and full name) as well as auto-filled values.
-  document.addEventListener("input", ev => {
+  // When user clicks Siguiente / submits on the contact page, immediately stop any pending
+  // phone remove/retype timers and lock sessionStorage so it never re-runs after reload/error.
+  function lockContactOnUserAdvance() {
+    if (pageKind() !== "contact") return;
+    clearPhoneTimers();
+    const cur = readContactState();
+    writeContactState({
+      ...cur,
+      emailDone: true,
+      phoneDone: true,
+      userSubmitted: true
+    });
+    contactProcessedKey = `${location.pathname}|locked`;
+  }
+
+  // On mobile (Kiwi Browser / Chrome), pause the instant user taps a select/radio/checkbox on
+  // province, procedure (Trámite), or office pages so the dropdown never snaps back to 'cualquier'.
+  document.addEventListener("pointerdown", ev => {
+    if (!ev.isTrusted) return;
+    const t = ev.target;
+    if (!(t instanceof Element) || t.closest("#exas-v5-panel")) return;
+    const kNow = pageKind();
+    if (kNow !== "province" && kNow !== "procedure" && kNow !== "office") return;
+    const formCtrl = t.closest('select, input[type="radio"], input[type="checkbox"]');
+    const labelCtrl = t.closest("label");
+    const labelTarget = labelCtrl
+      ? (labelCtrl.htmlFor ? document.getElementById(labelCtrl.htmlFor) : labelCtrl.querySelector('select, input[type="radio"], input[type="checkbox"]'))
+      : null;
+    if (formCtrl || labelTarget) {
+      pausePageForUser(kNow);
+    }
+  }, true);
+
+  document.addEventListener("click", ev => {
+    const t = ev.target;
+    if (!(t instanceof Element)) return;
+    if (t.closest("#exas-v5-panel")) return;
+    if (ev.isTrusted) {
+      const kNow = pageKind();
+      if (kNow === "province" || kNow === "procedure" || kNow === "office") {
+        const formCtrl = t.closest('input[type="radio"], input[type="checkbox"], select');
+        const labelCtrl = t.closest("label");
+        const labelTarget = labelCtrl
+          ? (labelCtrl.htmlFor ? document.getElementById(labelCtrl.htmlFor) : labelCtrl.querySelector('input[type="radio"], input[type="checkbox"], select'))
+          : null;
+        if (formCtrl || labelTarget) {
+          pausePageForUser(kNow);
+        }
+      }
+    }
+    const btn = t.closest('button, input[type="submit"], input[type="button"], a');
+    if (!btn) return;
+    const label = norm(`${btn.textContent || ""} ${btn.getAttribute("value") || ""} ${btn.id || ""} ${btn.name || ""}`);
+    if (/siguiente|continuar|enviar|aceptar|solicitar cita/.test(label)) {
+      lockContactOnUserAdvance();
+    }
+  }, true);
+
+  document.addEventListener("submit", ev => {
+    const t = ev.target;
+    if (t instanceof Element && t.closest("#exas-v5-panel")) return;
+    lockContactOnUserAdvance();
+  }, true);
+
+  // If user actively types on province/procedure/office, pause auto-override there;
+  // on contact page only cancel active remove/retype timer so user's typed phone isn't erased.
+  document.addEventListener("keydown", ev => {
+    if (!ev.isTrusted) return;
     const e = ev.target;
     if (!(e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement)) return;
     if (e.closest("#exas-v5-panel")) return;
-    if (e.disabled || e.readOnly || e.type === "hidden" || e.type === "radio" || e.type === "checkbox" || e.type === "button" || e.type === "submit") return;
-    if (pageKind() !== "applicant") return;
-    const c = context(e);
-    if (!/nie|dni|pasaporte|documento|nombre y apellidos/.test(c)) return;
-    const a = e.selectionStart;
-    const b = e.selectionEnd;
-    const v = upper(e.value);
-    if (e.value !== v) {
-      e.value = v;
-      try { e.setSelectionRange(a, b); } catch (_) {}
+    if (e.disabled || e.readOnly || e.type === "hidden" || e.type === "button" || e.type === "submit") return;
+    if (["Tab", "Shift", "Control", "Alt", "Meta", "Escape", "CapsLock", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(ev.key)) return;
+    const kNow = pageKind();
+    if (kNow === "province" || kNow === "procedure" || kNow === "office" || kNow === "contact") {
+      pausePageForUser(kNow);
+    }
+  }, true);
+
+  document.addEventListener("input", ev => {
+    if (!ev.isTrusted) return;
+    const e = ev.target;
+    if (!(e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement) && !(e instanceof HTMLElement && e.isContentEditable)) return;
+    if (e.closest("#exas-v5-panel")) return;
+    if (e instanceof HTMLInputElement && (e.disabled || e.readOnly || e.type === "hidden" || e.type === "button" || e.type === "submit")) return;
+    const kNow = pageKind();
+    if (kNow === "province" || kNow === "procedure" || kNow === "office" || kNow === "contact") {
+      pausePageForUser(kNow);
     }
   }, true);
 
@@ -2236,10 +2495,15 @@
       addUI();
       updateButtonVisibility();
       const kNow = pageKind();
+      if (kNow !== lastObservedPageKind) {
+        manualPausedPage = "";
+        lastObservedPageKind = kNow;
+      }
       if (kNow !== "office" && kNow !== "procedure") {
         officeSiguienteClicked = false;
+        clearOfficeNextTimer();
       }
-      if (autoFillEnabled && !$("exas-v5-panel")?.contains(document.activeElement)) {
+      if (autoFillEnabled && manualPausedPage !== kNow && !$("exas-v5-panel")?.contains(document.activeElement)) {
         applyProfile({ report: false });
       }
       const panel = $("exas-v5-panel");
