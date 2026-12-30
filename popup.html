@@ -28,11 +28,11 @@
     </section>
 
     <section class="settings-card">
-      <div class="section-title">Main Office (Cualquier) · Phone &amp; Email</div>
-      <label for="globalOffices">Main Office Fallback (empty = manual, or <code>cualquier</code>)
+      <div class="section-title">Main Office (All Provincias) · Phone &amp; Email</div>
+      <label for="globalOffices">Main Office Fallback (used for all provincias when entry Prefer Oficina is empty)
         <textarea id="globalOffices" rows="2" placeholder="cualquier"></textarea>
       </label>
-      <p class="hint" style="margin:4px 0 6px;padding:6px 8px">If an entry has its own <b>Prefer Oficina</b>, only that office is selected. If empty, this main field is used (e.g. <b>cualquier</b>). If both are empty, the extension does nothing on the office page.</p>
+      <p class="hint" style="margin:4px 0 6px;padding:6px 8px">Applies across <b>all provincias</b> whenever an entry's own <b>Prefer Oficina</b> is empty. If an entry has its own Prefer Oficina, only that office is selected. If both are empty, the extension waits.</p>
       <label class="check-row"><input id="autoNextOffice" type="checkbox" checked> Auto-click <b>Siguiente</b> once after office matches</label>
       <label for="contactListInput">Phone &amp; Email List (1 field — auto-splits &amp; saves on paste)
         <textarea id="contactListInput" class="bulk-textarea" style="min-height:72px" placeholder="612345678, ali@gmail.com&#10;699887766, second@yahoo.com"></textarea>
@@ -106,7 +106,7 @@
       <button id="save" type="button">Save profile</button>
     </div>
     <div id="status" role="status"></div>
-    <p class="foot">Profiles and phone/email lists are stored locally in your browser. On the contact page, a saved phone and email are selected automatically (both email fields get the same email; phone removes last 3 digits 1-by-1 every 100ms and re-types them every 100ms = 600ms total). <b>Siguiente</b> is never clicked on the phone/email page.</p>
+    <p class="foot">Profiles and phone/email lists are stored locally in your browser. On the contact page, a saved phone and email are selected automatically (both email fields get the same email; phone removes last 3 digits 1-by-1 every 260ms and re-types them 1-by-1 every 260ms = 1560ms total). <b>Siguiente</b> is never clicked on the phone/email page.</p>
   </main>
   <script src="popup.js"></script>
 </body>

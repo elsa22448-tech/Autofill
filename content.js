@@ -720,13 +720,13 @@
     const prefix = fullNumber.slice(0, -3);
     const last3 = fullNumber.slice(-3);
 
-    // 100ms per digit remove (300ms total): 100, 200, 300ms
+    // 260ms per digit remove (780ms total): 260, 520, 780ms
     const removeSteps = [
       prefix + last3.slice(0, 2),
       prefix + last3.slice(0, 1),
       prefix
     ];
-    // 100ms per digit re-type (300ms total): 400, 500, 600ms
+    // 260ms per digit re-type (780ms total): 1040, 1300, 1560ms
     const retypeSteps = [
       prefix + last3.slice(0, 1),
       prefix + last3.slice(0, 2),
@@ -740,7 +740,7 @@
         phoneInput.value = val;
         phoneInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
         fire(phoneInput, ["keyup"]);
-      }, (i + 1) * 100);
+      }, (i + 1) * 260);
       phoneCycleTimers.push(t);
     });
 
@@ -752,7 +752,7 @@
         phoneInput.value = val;
         phoneInput.dispatchEvent(new KeyboardEvent("keydown", { key: ch, bubbles: true }));
         fire(phoneInput, ["keyup"]);
-      }, 300 + (i + 1) * 100);
+      }, 780 + (i + 1) * 260);
       phoneCycleTimers.push(t);
     });
   }
@@ -1046,12 +1046,12 @@
       didAnything = true;
     }
 
-    // Paste phone immediately, remove last 3 digits 1-by-1 (100ms each), retype 1-by-1 (100ms each) = 600ms total.
+    // Paste phone immediately, remove last 3 digits 1-by-1 (260ms each = 780ms), retype 1-by-1 (260ms each = 780ms).
     // NEVER click Siguiente on the contact page.
     if (chosenPhone && phoneInput) {
       fillPhoneWithRetype(phoneInput, chosenPhone);
       last.phone = chosenPhone;
-      notes.push(`Phone: ${chosenPhone} (100ms/digit, 600ms total)`);
+      notes.push(`Phone: ${chosenPhone} (260ms/digit rm & retype)`);
       didAnything = true;
     }
 
@@ -1231,8 +1231,8 @@
     const curPhones = savedPhonesList();
     const curEmails = savedEmailsList();
     h += `<div class="exas-settings-box">`;
-    h += `<div class="exas-add-title">Main Office (Cualquier) · Phone &amp; Email</div>`;
-    h += `<label class="exas-label" for="exas-set-offices">Main Office Fallback (leave empty to select manually, or type <code>cualquier</code>)</label>`;
+    h += `<div class="exas-add-title">Main Office (All Provincias) · Phone &amp; Email</div>`;
+    h += `<label class="exas-label" for="exas-set-offices">Main Office Fallback (all provincias — used if entry Prefer Oficina is empty; e.g. <code>cualquier</code>)</label>`;
     h += `<input id="exas-set-offices" class="exas-input" value="${esc(curOffices)}" placeholder="cualquier">`;
     h += `<label class="exas-check-label"><input type="checkbox" id="exas-set-autonext"${globalSettings.autoNextOffice ? " checked" : ""}> Auto-click <b>Siguiente</b> once after office match</label>`;
     h += `<label class="exas-label" for="exas-set-contact" style="margin-top:8px">Phone &amp; Email List (1 field — auto-splits &amp; saves on paste)</label>`;
@@ -1448,6 +1448,23 @@
       applyProfile({ report: false, forceContact: true });
       panelHTML();
     };
+
+    const mainOffInput = $("exas-set-offices");
+    if (mainOffInput) {
+      mainOffInput.addEventListener("input", async () => {
+        globalSettings = { ...globalSettings, offices: mainOffInput.value.trim() };
+        officeSiguienteClicked = false;
+        await chrome.storage.local.set({ globalSettings });
+      });
+    }
+    const autoNextChk = $("exas-set-autonext");
+    if (autoNextChk) {
+      autoNextChk.addEventListener("change", async () => {
+        globalSettings = { ...globalSettings, autoNextOffice: !!autoNextChk.checked };
+        officeSiguienteClicked = false;
+        await chrome.storage.local.set({ globalSettings });
+      });
+    }
 
     const contactInput = $("exas-set-contact");
     if (contactInput) {
