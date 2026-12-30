@@ -432,6 +432,91 @@
     return { value: "", label: "", matchedAny: false };
   }
 
+  function radioLabelText(r) {
+    if (!r) return "";
+    if (r.id) {
+      const sel = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(r.id) : r.id;
+      const byFor = document.querySelector(`label[for="${sel}"]`);
+      if (byFor?.innerText?.trim()) return byFor.innerText.trim();
+    }
+    const wrap = r.closest("label");
+    if (wrap?.innerText?.trim()) return wrap.innerText.trim();
+    const row = r.closest("tr, li, p");
+    if (row?.innerText?.trim()) return row.innerText.trim();
+    const parent = r.parentElement;
+    if (parent?.innerText?.trim()) return parent.innerText.trim();
+    return r.value || "";
+  }
+
+  function isDocTypeRadio(r) {
+    const lbl = norm(radioLabelText(r));
+    return lbl === "nie" || lbl === "n i e" || lbl === "dni" || lbl === "d n i" || lbl === "pasaporte" || lbl === "si" || lbl === "no";
+  }
+
+  function getOfficeRadios() {
+    const radios = [...document.querySelectorAll('input[type="radio"]')]
+      .filter(e => visible(e) && !e.disabled && !e.closest("#exas-v5-panel"));
+    if (!radios.length) return [];
+    return radios.filter(r => !isDocTypeRadio(r));
+  }
+
+  function selectRadioEl(r) {
+    if (!r) return;
+    if (!r.checked) {
+      try { r.focus(); } catch (_) {}
+      try { r.click(); } catch (_) {}
+      if (!r.checked) {
+        r.checked = true;
+        fire(r, ["click"]);
+      }
+    }
+  }
+
+  function matchOfficeRadio(radios, prefs) {
+    if (!radios.length || !prefs.length) return { radio: null, label: "", matchedAny: false };
+    const items = radios.map(r => ({ radio: r, label: radioLabelText(r).trim() }));
+
+    for (const pref of prefs) {
+      if (isCualquier(pref)) {
+        const first = items[0];
+        if (first) {
+          selectRadioEl(first.radio);
+          return { radio: first.radio, label: first.label, matchedAny: true, viaCualquier: true };
+        }
+        continue;
+      }
+
+      const pn = norm(pref);
+      const pt = tokens(pref);
+      let found =
+        items.find(it => norm(it.label) === pn) ||
+        items.find(it => {
+          const on = norm(it.label);
+          return on.length > 2 && pn.length > 2 && (on.includes(pn) || pn.includes(on));
+        });
+
+      if (!found && pt.length) {
+        let best = null;
+        let bestScore = 0;
+        for (const it of items) {
+          const ot = new Set(tokens(it.label));
+          const score = pt.reduce((n, t) => n + (ot.has(t) ? 1 : 0), 0);
+          if (score > bestScore) {
+            best = it;
+            bestScore = score;
+          }
+        }
+        if (best && bestScore >= 1) found = best;
+      }
+
+      if (found) {
+        selectRadioEl(found.radio);
+        return { radio: found.radio, label: found.label, matchedAny: true, viaCualquier: false };
+      }
+    }
+    return { radio: null, label: "", matchedAny: false };
+  }
+
   function matchOption(s, prefs) {
     const opts = [...s.options].filter(o => o.value && !o.disabled);
     for (const pref of prefs) {
@@ -485,15 +570,17 @@
       .filter(e => visible(e) && !e.disabled && !e.closest("#exas-v5-panel"));
     const nextBtn = btns.find(e => {
       const txt = norm(e.value || e.textContent || e.getAttribute("aria-label") || "");
-      return txt === "siguiente" || txt.includes("siguiente");
+      const meta = norm(`${e.id || ""} ${e.name || ""}`);
+      return txt === "siguiente" || txt.includes("siguiente") || meta.includes("btnsiguiente") || meta.includes("siguiente");
     });
     if (nextBtn) {
       officeSiguienteClicked = true;
       setTimeout(() => {
         try {
+          nextBtn.focus();
           nextBtn.click();
         } catch (_) {}
-      }, 150);
+      }, 220);
       return true;
     }
     return false;
@@ -578,8 +665,18 @@
   }
 
   function effectiveOffices() {
-    const raw = (profile?.offices || "").trim() || (globalSettings.offices || "").trim();
-    return lines(raw);
+    // 1. If the selected entry has its own Prefer Oficina set, ONLY use that entry's list.
+    const entryRaw = (profile?.offices || "").trim();
+    if (entryRaw) {
+      return { list: lines(entryRaw), source: "entry" };
+    }
+    // 2. Otherwise fall back to the main Cualquier / Default Oficina field.
+    const mainRaw = (globalSettings.offices || "").trim();
+    if (mainRaw) {
+      return { list: lines(mainRaw), source: "main" };
+    }
+    // 3. Both empty -> do nothing on office page (user selects manually).
+    return { list: [], source: "none" };
   }
 
   function savedPhonesList() {
@@ -614,8 +711,8 @@
     if (!phoneInput || !fullNumber) return;
     clearPhoneTimers();
 
-    // Step 1: immediately paste full phone number
-    phoneInput.focus();
+    // 0ms: immediately paste full phone number
+    try { phoneInput.focus(); } catch (_) {}
     phoneInput.value = fullNumber;
     fire(phoneInput, ["keyup"]);
 
@@ -623,23 +720,41 @@
     const prefix = fullNumber.slice(0, -3);
     const last3 = fullNumber.slice(-3);
 
-    // Step 2: after 300ms remove last 3 digits
-    const t1 = setTimeout(() => {
-      if (!document.contains(phoneInput)) return;
-      phoneInput.focus();
-      phoneInput.value = prefix;
-      fire(phoneInput, ["keyup"]);
+    // 100ms per digit remove (300ms total): 100, 200, 300ms
+    const removeSteps = [
+      prefix + last3.slice(0, 2),
+      prefix + last3.slice(0, 1),
+      prefix
+    ];
+    // 100ms per digit re-type (300ms total): 400, 500, 600ms
+    const retypeSteps = [
+      prefix + last3.slice(0, 1),
+      prefix + last3.slice(0, 2),
+      prefix + last3
+    ];
 
-      // Step 3: after another 300ms type the same last 3 digits back
-      const t2 = setTimeout(() => {
+    removeSteps.forEach((val, i) => {
+      const t = setTimeout(() => {
         if (!document.contains(phoneInput)) return;
-        phoneInput.focus();
-        phoneInput.value = prefix + last3;
+        try { phoneInput.focus(); } catch (_) {}
+        phoneInput.value = val;
+        phoneInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
         fire(phoneInput, ["keyup"]);
-      }, 300);
-      phoneCycleTimers.push(t2);
-    }, 300);
-    phoneCycleTimers.push(t1);
+      }, (i + 1) * 100);
+      phoneCycleTimers.push(t);
+    });
+
+    retypeSteps.forEach((val, i) => {
+      const ch = last3[i];
+      const t = setTimeout(() => {
+        if (!document.contains(phoneInput)) return;
+        try { phoneInput.focus(); } catch (_) {}
+        phoneInput.value = val;
+        phoneInput.dispatchEvent(new KeyboardEvent("keydown", { key: ch, bubbles: true }));
+        fire(phoneInput, ["keyup"]);
+      }, 300 + (i + 1) * 100);
+      phoneCycleTimers.push(t);
+    });
   }
 
   function pageKind() {
@@ -653,13 +768,22 @@
     const hasProvSelect = selects.some(e => /provincia|province/.test(context(e)));
     const hasPhoneOrEmail = inputs.some(e => e.type === "tel" || e.type === "email" || /telefono|movil|phone|correo|email|e mail/.test(context(e)));
     const hasApplicantInput = inputs.some(e => /nombre y apellidos|pais de nacionalidad/.test(context(e)));
+    const officeRadios = getOfficeRadios();
+    const hasOfficeRadios =
+      officeRadios.length > 0 &&
+      !hasApplicantInput &&
+      !hasProvSelect &&
+      !hasTramiteSelect &&
+      (/oficina|oficinas|sede|comisaria|cita disponible|selecciona.*oficina|oex|cnp|siguiente/.test(b) ||
+        officeRadios.some(r => /oficina|sede|comisaria|oex|cnp/.test(context(r))));
 
     if (hasTramiteSelect) return "procedure";
     if (hasOfficeSelect && !hasProvSelect) return "office";
+    if (hasOfficeRadios) return "office";
     if (hasProvSelect) return "province";
     if (hasPhoneOrEmail && !hasApplicantInput) return "contact";
     if (/por favor introduce los siguientes datos del solicitante|pais de nacionalidad|nombre y apellidos|tipo de documento/.test(b)) return "applicant";
-    if (/selecciona oficina/.test(b) && hasOfficeSelect) return "office";
+    if (/selecciona oficina|oficinas disponibles/.test(b) && (hasOfficeSelect || officeRadios.length > 0)) return "office";
     if (/selecciona tramite|tramites oficinas de extranjeria|tramites policia nacional/.test(b)) return "procedure";
     if (/provincias disponibles|selecciona provincia/.test(b)) return "province";
     if (/telefono|correo electronico|e mail/.test(b) && inputs.length) return "contact";
@@ -859,20 +983,37 @@
   }
 
   function applyOfficeSelection(notes, allowAutoClick = true) {
-    const officePrefs = effectiveOffices();
+    const { list: officePrefs } = effectiveOffices();
+    // If both per-entry Prefer Oficina and main Cualquier Oficina are empty -> do nothing!
     if (!officePrefs.length) return "";
-    const officeSel = currentSelect(["oficina", "office", "comisaria", "sede"]);
-    if (!officeSel) return "";
 
-    const res = matchOfficeOption(officeSel, officePrefs);
-    if (res.matchedAny && res.label) {
-      last.office = res.label;
-      notes.push(`Office: ${res.label}${res.viaCualquier ? " (any)" : ""}`);
-      if (allowAutoClick && globalSettings.autoNextOffice && !officeSiguienteClicked) {
-        const clicked = clickSiguienteOnce();
-        if (clicked) notes.push("Clicked Siguiente (1x)");
+    const officeSel = currentSelect(["oficina", "office", "comisaria", "sede"]);
+    if (officeSel) {
+      const res = matchOfficeOption(officeSel, officePrefs);
+      if (res.matchedAny && res.label) {
+        last.office = res.label;
+        notes.push(`Office: ${res.label}${res.viaCualquier ? " (any)" : ""}`);
+        if (allowAutoClick && globalSettings.autoNextOffice && !officeSiguienteClicked) {
+          const clicked = clickSiguienteOnce();
+          if (clicked) notes.push("Clicked Siguiente (1x)");
+        }
+        return res.label;
       }
-      return res.label;
+      return "";
+    }
+
+    const officeRadios = getOfficeRadios();
+    if (officeRadios.length) {
+      const res = matchOfficeRadio(officeRadios, officePrefs);
+      if (res.matchedAny && res.label) {
+        last.office = res.label;
+        notes.push(`Office: ${res.label}${res.viaCualquier ? " (any)" : ""}`);
+        if (allowAutoClick && globalSettings.autoNextOffice && !officeSiguienteClicked) {
+          const clicked = clickSiguienteOnce();
+          if (clicked) notes.push("Clicked Siguiente (1x)");
+        }
+        return res.label;
+      }
     }
     return "";
   }
@@ -905,12 +1046,12 @@
       didAnything = true;
     }
 
-    // Paste phone immediately, wait 300ms remove last 3 digits, wait 300ms retype same last 3 digits.
+    // Paste phone immediately, remove last 3 digits 1-by-1 (100ms each), retype 1-by-1 (100ms each) = 600ms total.
     // NEVER click Siguiente on the contact page.
     if (chosenPhone && phoneInput) {
       fillPhoneWithRetype(phoneInput, chosenPhone);
       last.phone = chosenPhone;
-      notes.push(`Phone: ${chosenPhone} (300ms re-type)`);
+      notes.push(`Phone: ${chosenPhone} (100ms/digit, 600ms total)`);
       didAnything = true;
     }
 
@@ -1086,13 +1227,13 @@
     h += `</div>`;
 
     // Office & single combined Phone+Email settings right inside Tayyab panel
-    const curOffices = (globalSettings.offices || p.offices || "").trim();
+    const curOffices = (globalSettings.offices || "").trim();
     const curPhones = savedPhonesList();
     const curEmails = savedEmailsList();
     h += `<div class="exas-settings-box">`;
-    h += `<div class="exas-add-title">Office · Phone &amp; Email</div>`;
-    h += `<label class="exas-label" for="exas-set-offices">Preferred Offices (add <code>cualquier</code> at end for any)</label>`;
-    h += `<input id="exas-set-offices" class="exas-input" value="${esc(curOffices)}" placeholder="rambla, igualada, vilafranca, vilanova, cualquier">`;
+    h += `<div class="exas-add-title">Main Office (Cualquier) · Phone &amp; Email</div>`;
+    h += `<label class="exas-label" for="exas-set-offices">Main Office Fallback (leave empty to select manually, or type <code>cualquier</code>)</label>`;
+    h += `<input id="exas-set-offices" class="exas-input" value="${esc(curOffices)}" placeholder="cualquier">`;
     h += `<label class="exas-check-label"><input type="checkbox" id="exas-set-autonext"${globalSettings.autoNextOffice ? " checked" : ""}> Auto-click <b>Siguiente</b> once after office match</label>`;
     h += `<label class="exas-label" for="exas-set-contact" style="margin-top:8px">Phone &amp; Email List (1 field — auto-splits &amp; saves on paste)</label>`;
     h += `<textarea id="exas-set-contact" class="exas-textarea exas-quick-ta" placeholder="612345678, ali@gmail.com&#10;699887766, test@yahoo.com">${esc(contactDraft)}</textarea>`;
@@ -1129,6 +1270,7 @@
       h += `<label class="exas-label">Birth Year<input id="exas-new-birth" class="exas-input" inputmode="numeric" maxlength="4" placeholder="aaaa (1992)"></label>`;
       h += `<label class="exas-label">Card Expiry<input id="exas-new-expiry" class="exas-input" placeholder="dd/mm/aaaa"></label>`;
       h += `</div>`;
+      h += `<label class="exas-label">Prefer Oficina (optional)<input id="exas-new-office" class="exas-input" placeholder="e.g. rambla, igualada (empty = use Main Office)"></label>`;
       h += `<label class="exas-label">Nationality (optional)<input id="exas-new-nat" class="exas-input" placeholder="e.g. PAKISTAN"></label>`;
       h += `<button type="button" class="exas-save-entry" id="exas-save-entry">Save Entry</button>`;
       h += `</div>`;
@@ -1221,6 +1363,7 @@
         h += `<div class="exas-entry-dates">`;
         h += `<label class="exas-inline-field"><span>Año</span><input type="text" class="exas-inline-input${birthInvalid ? " invalid" : (birthVal ? " valid" : "")}" data-edit-birth="${idx}" inputmode="numeric" maxlength="4" value="${esc(item.birthYear || "")}" placeholder="aaaa" autocomplete="off"></label>`;
         h += `<label class="exas-inline-field"><span>Caducidad</span><input type="text" class="exas-inline-input${expiryInvalid ? " invalid" : (expiryVal && validExpiry(expiryVal) ? " valid" : "")}" data-edit-expiry="${idx}" maxlength="10" value="${esc(expiryVal)}" placeholder="dd/mm/aaaa" autocomplete="off"></label>`;
+        h += `<label class="exas-inline-field full"><span>Prefer Oficina</span><input type="text" class="exas-inline-input" data-edit-office="${idx}" value="${esc(item.offices || "")}" placeholder="empty = use Main Office / cualquier" autocomplete="off"></label>`;
         h += `</div>`;
         h += `</div>`;
         h += `<button type="button" class="exas-del-btn" data-delete-profile="${idx}" title="Delete entry">✕</button>`;
@@ -1233,7 +1376,8 @@
     h += row("Page", k);
     h += row("Provincia", current(["provincia", "province"]) || lastProvince || last.province || "");
     if (k === "office" || k === "procedure") {
-      h += row("Office", current(["oficina", "office", "comisaria", "sede"]) || last.office || "");
+      const checkedRadio = getOfficeRadios().find(r => r.checked);
+      h += row("Office", current(["oficina", "office", "comisaria", "sede"]) || (checkedRadio ? radioLabelText(checkedRadio) : "") || last.office || "");
     }
     if (k === "procedure") {
       h += row("Trámite", current(["tramites policia", "tramite oficinas", "tramite", "procedimiento"]) || lastTramite || last.tramite || "");
@@ -1497,6 +1641,7 @@
       const birthVal = normalizeYear(($("exas-new-birth")?.value || "").trim());
       const expiryRaw = ($("exas-new-expiry")?.value || "").trim();
       const expiryVal = expiryRaw ? normalizeExpiry(expiryRaw) : "";
+      const officeVal = ($("exas-new-office")?.value || "").trim();
       const natVal = upper(($("exas-new-nat")?.value || "").trim());
 
       if (!provVal) {
@@ -1535,7 +1680,7 @@
       const newEntry = {
         name: fullNameVal || `${provVal} ${docNumVal}`,
         provincias: provVal,
-        offices: sibling.offices || "",
+        offices: officeVal,
         tramites: tramVal || sibling.tramites || "",
         docType: docTypeVal,
         docNumber: docNumVal,
@@ -1709,6 +1854,17 @@
       });
     });
 
+    info.querySelectorAll("[data-edit-office]").forEach(inp => {
+      const idx = Number(inp.dataset.editOffice);
+      inp.addEventListener("click", ev => ev.stopPropagation());
+      inp.addEventListener("input", async () => {
+        if (!profiles[idx]) return;
+        profiles[idx].offices = inp.value.trim();
+        if (idx === active) profile = profiles[idx];
+        await chrome.storage.local.set({ profiles });
+      });
+    });
+
     info.querySelectorAll("[data-delete-profile]").forEach(btn =>
       btn.addEventListener("click", async ev => {
         ev.stopPropagation();
@@ -1820,6 +1976,7 @@
 #exas-v5-panel .exas-entry-meta{display:block!important;font-size:11px!important;color:#475569!important;margin-top:2px!important}
 #exas-v5-panel .exas-entry-dates{display:grid!important;grid-template-columns:78px 1fr!important;gap:6px!important;margin-top:6px!important;padding-top:6px!important;border-top:1px dashed #cbd5e1!important}
 #exas-v5-panel .exas-inline-field{display:flex!important;flex-direction:column!important;gap:2px!important;margin:0!important}
+#exas-v5-panel .exas-inline-field.full{grid-column:1 / -1!important}
 #exas-v5-panel .exas-inline-field span{font-size:9.5px!important;font-weight:800!important;letter-spacing:.3px!important;text-transform:uppercase!important;color:#0f766e!important}
 #exas-v5-panel .exas-inline-input{display:block!important;width:100%!important;padding:4px 6px!important;border:1px solid #cbd5e1!important;border-radius:6px!important;background:#fff!important;color:#0f172a!important;font:700 11px ui-monospace,Consolas,monospace!important;outline:none!important}
 #exas-v5-panel .exas-inline-input:focus{border-color:#2563eb!important;box-shadow:0 0 0 2px rgba(37,99,235,.18)!important}
@@ -1948,7 +2105,7 @@
     const ae = document.activeElement;
     if (!ae) return false;
     if (ae.classList && ae.classList.contains("exas-inline-input")) return true;
-    return ["exas-bulk-input", "exas-set-offices", "exas-set-contact", "exas-new-birth", "exas-new-expiry"].includes(ae.id);
+    return ["exas-bulk-input", "exas-set-offices", "exas-set-contact", "exas-new-birth", "exas-new-expiry", "exas-new-office"].includes(ae.id);
   }
 
   async function load() {
@@ -2060,6 +2217,11 @@
     clearTimeout(timer);
     timer = setTimeout(() => {
       addUI();
+      updateButtonVisibility();
+      const kNow = pageKind();
+      if (kNow !== "office" && kNow !== "procedure") {
+        officeSiguienteClicked = false;
+      }
       if (autoFillEnabled && !$("exas-v5-panel")?.contains(document.activeElement)) {
         applyProfile({ report: false });
       }

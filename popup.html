@@ -28,11 +28,11 @@
     </section>
 
     <section class="settings-card">
-      <div class="section-title">Office · Phone &amp; Email</div>
-      <label for="globalOffices">Preferred offices (after Solicitar Cita)
-        <textarea id="globalOffices" rows="2" placeholder="rambla, igualada, vilafranca, vilanova, cualquier"></textarea>
+      <div class="section-title">Main Office (Cualquier) · Phone &amp; Email</div>
+      <label for="globalOffices">Main Office Fallback (empty = manual, or <code>cualquier</code>)
+        <textarea id="globalOffices" rows="2" placeholder="cualquier"></textarea>
       </label>
-      <p class="hint" style="margin:4px 0 6px;padding:6px 8px">Add preferred office names in priority order. Add <b>cualquier</b> at the end to pick any available office if none match. Without <b>cualquier</b>, it waits.</p>
+      <p class="hint" style="margin:4px 0 6px;padding:6px 8px">If an entry has its own <b>Prefer Oficina</b>, only that office is selected. If empty, this main field is used (e.g. <b>cualquier</b>). If both are empty, the extension does nothing on the office page.</p>
       <label class="check-row"><input id="autoNextOffice" type="checkbox" checked> Auto-click <b>Siguiente</b> once after office matches</label>
       <label for="contactListInput">Phone &amp; Email List (1 field — auto-splits &amp; saves on paste)
         <textarea id="contactListInput" class="bulk-textarea" style="min-height:72px" placeholder="612345678, ali@gmail.com&#10;699887766, second@yahoo.com"></textarea>
@@ -66,8 +66,8 @@
     <label for="provincias">Preferred provincias
       <textarea id="provincias" placeholder="BARCELONA&#10;ALICANTE&#10;MADRID"></textarea>
     </label>
-    <label for="offices">Profile preferred offices (optional override)
-      <textarea id="offices" placeholder="rambla, igualada, vilafranca, vilanova, cualquier"></textarea>
+    <label for="offices">Prefer Oficina (per entry — overrides Main Office)
+      <textarea id="offices" placeholder="e.g. rambla, igualada (leave empty to use Main Office / cualquier)"></textarea>
     </label>
     <label for="tramites">Preferred trámites
       <textarea id="tramites" placeholder="POLICÍA-RECOGIDA DE LA TIE&#10;POLICÍA-TOMA DE HUELLAS"></textarea>
@@ -106,7 +106,7 @@
       <button id="save" type="button">Save profile</button>
     </div>
     <div id="status" role="status"></div>
-    <p class="foot">Profiles and phone/email lists are stored locally in your browser. On the contact page, a saved phone and email are selected automatically (both email fields get the same email; phone removes last 3 digits at 300ms and re-types them at 300ms). <b>Siguiente</b> is never clicked on the phone/email page.</p>
+    <p class="foot">Profiles and phone/email lists are stored locally in your browser. On the contact page, a saved phone and email are selected automatically (both email fields get the same email; phone removes last 3 digits 1-by-1 every 100ms and re-types them every 100ms = 600ms total). <b>Siguiente</b> is never clicked on the phone/email page.</p>
   </main>
   <script src="popup.js"></script>
 </body>
