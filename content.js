@@ -1729,8 +1729,11 @@
   function updateButtonVisibility() {
     const btn = $("exas-v5-btn");
     const panel = $("exas-v5-panel");
-    const show = ["province", "office", "applicant", "contact"].includes(pageKind());
-    if (btn) btn.style.display = show ? "inline-flex" : "none";
+    const show = ["province", "applicant"].includes(pageKind());
+    if (btn) {
+      btn.hidden = !show;
+      btn.style.setProperty("display", show ? "inline-flex" : "none", "important");
+    }
     if (panel && !show) panel.hidden = true;
   }
 
@@ -1739,6 +1742,7 @@
       const st = document.createElement("style");
       st.textContent = `
 #exas-v5-btn{position:fixed!important;right:12px;bottom:86px;z-index:2147483647!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;border:1.5px solid rgba(251,191,36,.75)!important;border-radius:24px!important;padding:11px 21px!important;min-width:0!important;width:auto!important;background:linear-gradient(135deg,#0f172a 0%,#1d4ed8 55%,#0d9488 100%)!important;color:#fff!important;font:800 14.5px system-ui,-apple-system,sans-serif!important;letter-spacing:.4px!important;box-shadow:0 8px 22px rgba(15,23,42,.38),0 0 0 2px rgba(13,148,136,.18)!important;cursor:grab!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important;transition:transform .12s ease,box-shadow .18s ease!important}
+#exas-v5-btn[hidden]{display:none!important}
 #exas-v5-btn::before{content:""!important;display:inline-block!important;width:8px!important;height:8px!important;border-radius:50%!important;background:#fbbf24!important;box-shadow:0 0 8px #fbbf24!important;flex:0 0 8px!important}
 #exas-v5-btn:hover{box-shadow:0 10px 26px rgba(29,78,216,.44),0 0 0 3px rgba(251,191,36,.3)!important}
 #exas-v5-btn:active{cursor:grabbing!important;transform:scale(.96)!important}
