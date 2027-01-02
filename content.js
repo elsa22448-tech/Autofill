@@ -325,17 +325,65 @@
     }
   }
 
-  function context(e) {
-    let a = [e.name, e.id, e.getAttribute("aria-label"), e.getAttribute("placeholder"), e.getAttribute("title")];
+  function getAssociatedLabelText(e) {
+    if (!e) return "";
+    const parts = [];
     if (e.id) {
-      let l = document.querySelector(`label[for="${CSS.escape(e.id)}"]`);
-      if (l) a.push(l.innerText);
+      try {
+        document.querySelectorAll(`label[for="${CSS.escape(e.id)}"]`).forEach(l => {
+          if (l?.innerText) parts.push(l.innerText);
+        });
+      } catch (_) {}
     }
-    let p = e.closest("label");
-    if (p) a.push(p.innerText);
-    if (e.parentElement) a.push(e.parentElement.innerText);
-    if (e.parentElement?.parentElement) a.push(e.parentElement.parentElement.innerText);
+    const labelledBy = e.getAttribute("aria-labelledby");
+    if (labelledBy) {
+      labelledBy.split(/\s+/).forEach(id => {
+        const el = document.getElementById(id);
+        if (el?.innerText) parts.push(el.innerText);
+      });
+    }
+    const wrapLabel = e.closest("label");
+    if (wrapLabel?.innerText) parts.push(wrapLabel.innerText);
+    return parts.join(" ");
+  }
+
+  function directContext(e) {
+    if (!e) return "";
+    const a = [
+      e.name,
+      e.id,
+      e.getAttribute("aria-label"),
+      e.getAttribute("placeholder"),
+      e.getAttribute("title"),
+      getAssociatedLabelText(e)
+    ];
     return norm(a.join(" "));
+  }
+
+  function safeSingleFieldContainerText(container) {
+    if (!container) return "";
+    const ctrls = container.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="radio"]):not([type="checkbox"]),select,textarea');
+    if (ctrls.length !== 1) return "";
+    const clone = container.cloneNode(true);
+    // Strip alert/warning/info boxes (e.g. "IMPORTANTE: ... nº pasaporte, nombre y apellidos ...")
+    clone.querySelectorAll('.alert,.alerta,.warning,.mf-msg,.info,.aviso,[role="alert"],blockquote,script,style').forEach(n => n.remove());
+    const txt = (clone.textContent || "").replace(/\s+/g, " ").trim();
+    if (!txt || txt.length > 160 || /\bimportante\b.*\binadmisi[oó]n\b/i.test(txt)) return "";
+    return txt;
+  }
+
+  function context(e) {
+    if (!e) return "";
+    const direct = directContext(e);
+    if (direct) {
+      const parentTxt = safeSingleFieldContainerText(e.parentElement);
+      return parentTxt ? norm(`${direct} ${parentTxt}`) : direct;
+    }
+    const pTxt = safeSingleFieldContainerText(e.parentElement);
+    if (pTxt) return norm(pTxt);
+    const gpTxt = safeSingleFieldContainerText(e.parentElement?.parentElement);
+    if (gpTxt) return norm(gpTxt);
+    return "";
   }
 
 
@@ -422,15 +470,23 @@
     return words.length >= 2;
   }
 
-  function findByContext(patterns) {
+  function findByContext(patterns, excludeEls = []) {
+    const excluded = new Set((excludeEls || []).filter(Boolean));
     const es = [...document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="radio"]):not([type="checkbox"]),textarea')]
-      .filter(e => visible(e) && !e.disabled && !e.readOnly && !e.closest("#exas-v5-panel"));
+      .filter(e => visible(e) && !e.disabled && !e.readOnly && !e.closest("#exas-v5-panel") && !excluded.has(e));
+    // Pass 1: exact per-field attributes and <label for="..."> (ignores warning boxes & sibling fields)
+    const directHit = es.find(x => {
+      const dc = directContext(x);
+      return dc && patterns.some(p => dc.includes(p));
+    });
+    if (directHit) return directHit;
+    // Pass 2: safe single-control container fallback
     return es.find(x => patterns.some(p => context(x).includes(p))) || null;
   }
 
-  function fillByContext(value, patterns, keepCase = false) {
+  function fillByContext(value, patterns, keepCase = false, excludeEls = []) {
     if (!value) return "";
-    const e = findByContext(patterns);
+    const e = findByContext(patterns, excludeEls);
     return e ? setField(e, value, keepCase) : "";
   }
 
@@ -439,9 +495,21 @@
     const chosen = radios.find(r => r.checked);
     const textInputs = [...document.querySelectorAll('input:not([type]),input[type="text"],input[type="tel"]')]
       .filter(e => visible(e) && !e.disabled && !e.readOnly && !e.closest("#exas-v5-panel"));
-    const nonName = textInputs.filter(e => !/nombre y apellidos|ano de nacimiento|anio de nacimiento|nacimiento|caducidad|fecha de caducidad|tarjeta actual|anno|fecha|pais de nacionalidad|nacionalidad/.test(context(e)));
 
-    const explicit = nonName.find(e => /idcitado|nie|dni|pasaporte|passport|documento|numero/.test(context(e)));
+    const isOtherField = dc => /descitado|nombre y apellidos|\bnombre\b|\bapellidos\b|annocitado|ano de nacimiento|anio de nacimiento|\bnacimiento\b|txtfecha|\bcaducidad\b|tarjeta actual|\banno\b|fecha de caducidad|pais de nacionalidad|\bnacionalidad\b/.test(dc);
+    const isDocField = dc => /txtidcitado|idcitado|pasaporte|passport|\bnie\b|\bdni\b|numero de documento|\bdocumento\b|\bnumero\b/.test(dc);
+
+    // Pass 1: direct ID/name/label match for document input (never confused by IMPORTANTE warning box)
+    const directDoc = textInputs.find(e => {
+      const dc = directContext(e);
+      return dc && !isOtherField(dc) && isDocField(dc);
+    });
+    if (directDoc) return directDoc;
+
+    // Pass 2: filter out fields whose direct label/id identifies them as name/birth/expiry/country
+    const nonName = textInputs.filter(e => !isOtherField(directContext(e)));
+
+    const explicit = nonName.find(e => isDocField(context(e)) && !isOtherField(context(e)));
     if (explicit) return explicit;
 
     if (chosen) {
@@ -801,9 +869,10 @@
       if (radioRes.matched) {
         notes.push(`Type: ${upper(effectiveDocType)}`);
       }
+      const docInputEl = findDocInput();
       const docOk = validDocument(effectiveDocType, profile.docNumber);
       if (docOk) {
-        const filledDoc = fillNieNumber(profile.docNumber);
+        const filledDoc = docInputEl ? setField(docInputEl, profile.docNumber) : "";
         if (filledDoc) notes.push(`Doc: ${filledDoc}`);
         // If switching radio (e.g. NIE -> PASAPORTE) triggers a site onclick handler that
         // clears/re-renders the doc input, re-verify and re-fill once after 90ms.
@@ -825,9 +894,10 @@
         return;
       }
 
+      const nameInputEl = findByContext(["descitado", "nombre y apellidos"], [docInputEl]);
       const nameOk = validHumanName(profile.fullName, profile);
       if (nameOk) {
-        const filledName = fillByContext(profile.fullName, ["nombre y apellidos"]);
+        const filledName = nameInputEl ? setField(nameInputEl, profile.fullName) : "";
         if (filledName) notes.push(`Name: ${filledName}`);
       } else if (profile.fullName && opts.report) {
         setStatusMessage(`Name rejected by validation: ${upper(profile.fullName)}`, "err");
@@ -844,7 +914,7 @@
 
       // Año de nacimiento (aaaa) - per selected applicant entry
       const byVal = normalizeYear(profile.birthYear);
-      const yearInput = findByContext(["ano de nacimiento", "anio de nacimiento", "nacimiento", "anno"]);
+      const yearInput = findByContext(["annocitado", "ano de nacimiento", "anio de nacimiento", "nacimiento", "anno"], [docInputEl, nameInputEl]);
       if (byVal) {
         if (yearInput) {
           setField(yearInput, byVal, true);
@@ -858,7 +928,7 @@
 
       // Fecha de Caducidad de tu tarjeta actual (dd/mm/aaaa) - per selected applicant entry
       const expRaw = String(profile.cardExpiry || "").trim();
-      const expInput = findByContext(["fecha de caducidad", "caducidad de tu tarjeta", "caducidad", "tarjeta actual", "fecha caducidad"]);
+      const expInput = findByContext(["txtfecha", "fecha de caducidad", "caducidad de tu tarjeta", "caducidad", "tarjeta actual", "fecha caducidad"], [docInputEl, nameInputEl, yearInput]);
       if (expRaw && validExpiry(expRaw)) {
         const expNorm = normalizeExpiry(expRaw);
         if (expInput) {
