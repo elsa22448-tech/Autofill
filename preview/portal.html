@@ -206,6 +206,12 @@
     document.getElementById("backProvince")?.addEventListener("click", () => nav("province"));
     document.getElementById("goApplicant")?.addEventListener("click", () => nav("applicant"));
     document.getElementById("backProcedureFromApp")?.addEventListener("click", () => nav("procedure"));
+    document.querySelectorAll('input[name="rdbTipoDoc"]').forEach(r => {
+      r.addEventListener("click", () => {
+        const docInp = document.getElementById("txtIdCitado");
+        if (docInp) docInp.value = "";
+      });
+    });
   </script>
   <script src="/preview/chrome-shim.js"></script>
   <script src="/content.js"></script>

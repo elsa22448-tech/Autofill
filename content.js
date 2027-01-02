@@ -31,6 +31,84 @@
     "VALENCIA", "VALLADOLID", "ZAMORA", "ZARAGOZA"
   ].sort((a, b) => b.length - a.length);
 
+  // Common Spanish cities/towns mapped to their official Provincia for Extranjería
+  const SPAIN_CITY_TO_PROVINCE = {
+    "MARBELLA": "MÁLAGA", "FUENGIROLA": "MÁLAGA", "TORREMOLINOS": "MÁLAGA", "BENALMADENA": "MÁLAGA", "ESTEPONA": "MÁLAGA", "VELEZ MALAGA": "MÁLAGA", "RONDA": "MÁLAGA",
+    "ELCHE": "ALICANTE", "ELX": "ALICANTE", "BENIDORM": "ALICANTE", "TORREVIEJA": "ALICANTE", "ORIHUELA": "ALICANTE", "ALCOY": "ALICANTE", "DENIA": "ALICANTE", "ELDA": "ALICANTE",
+    "ROQUETAS": "ALMERÍA", "ROQUETAS DE MAR": "ALMERÍA", "EL EJIDO": "ALMERÍA", "VERA": "ALMERÍA",
+    "HOSPITALET": "BARCELONA", "BADALONA": "BARCELONA", "TERRASSA": "BARCELONA", "SABADELL": "BARCELONA", "MATARO": "BARCELONA", "SANTA COLOMA": "BARCELONA", "CORNELLA": "BARCELONA", "MANRESA": "BARCELONA", "VIC": "BARCELONA", "GRANOLLERS": "BARCELONA", "RUBI": "BARCELONA", "SITGES": "BARCELONA",
+    "ALCALA DE HENARES": "MADRID", "GETAFE": "MADRID", "MOSTOLES": "MADRID", "FUENLABRADA": "MADRID", "LEGANES": "MADRID", "ALCORCON": "MADRID", "TORREJON": "MADRID", "PARLA": "MADRID", "ALCOBENDAS": "MADRID", "POZUELO": "MADRID", "LAS ROZAS": "MADRID", "COSLADA": "MADRID", "VALDEMORO": "MADRID",
+    "JEREZ": "CÁDIZ", "JEREZ DE LA FRONTERA": "CÁDIZ", "ALGECIRAS": "CÁDIZ", "SAN FERNANDO": "CÁDIZ", "CHICLANA": "CÁDIZ", "EL PUERTO": "CÁDIZ", "LA LINEA": "CÁDIZ",
+    "CARTAGENA": "MURCIA", "LORCA": "MURCIA", "MOLINA DE SEGURA": "MURCIA", "ALCANTARILLA": "MURCIA",
+    "VIGO": "PONTEVEDRA", "VILAGARCIA": "PONTEVEDRA",
+    "GIJON": "ASTURIAS", "OVIEDO": "ASTURIAS", "AVILES": "ASTURIAS",
+    "BILBAO": "BIZKAIA", "BARAKALDO": "BIZKAIA", "GETXO": "BIZKAIA",
+    "SAN SEBASTIAN": "GIPUZKOA", "DONOSTIA": "GIPUZKOA", "IRUN": "GIPUZKOA",
+    "VITORIA": "ARABA", "VITORIA GASTEIZ": "ARABA",
+    "PAMPLONA": "NAVARRA", "IRUNA": "NAVARRA", "TUDELA": "NAVARRA",
+    "SANTANDER": "CANTABRIA", "TORRELAVEGA": "CANTABRIA",
+    "LOGRONO": "LA RIOJA",
+    "PALMA": "ILLES BALEARS", "PALMA DE MALLORCA": "ILLES BALEARS", "MALLORCA": "ILLES BALEARS", "IBIZA": "ILLES BALEARS", "EIVISSA": "ILLES BALEARS", "MENORCA": "ILLES BALEARS", "MAHON": "ILLES BALEARS",
+    "TENERIFE": "SANTA CRUZ DE TENERIFE", "LA LAGUNA": "SANTA CRUZ DE TENERIFE", "ARONA": "SANTA CRUZ DE TENERIFE", "ADEJE": "SANTA CRUZ DE TENERIFE",
+    "GRAN CANARIA": "LAS PALMAS", "LAS PALMAS DE GRAN CANARIA": "LAS PALMAS", "LANZAROTE": "LAS PALMAS", "ARRECIFE": "LAS PALMAS", "FUERTEVENTURA": "LAS PALMAS",
+    "REUS": "TARRAGONA", "SALOU": "TARRAGONA", "TORTOSA": "TARRAGONA",
+    "FIGUERES": "GIRONA", "BLANES": "GIRONA", "LLORET": "GIRONA", "SALT": "GIRONA",
+    "GANDIA": "VALENCIA", "TORRENT": "VALENCIA", "PATERNA": "VALENCIA", "SAGUNTO": "VALENCIA", "ALCIRA": "VALENCIA", "ALZIRA": "VALENCIA",
+    "SANTIAGO": "A CORUÑA", "SANTIAGO DE COMPOSTELA": "A CORUÑA", "FERROL": "A CORUÑA",
+    "DOS HERMANAS": "SEVILLA", "ALCALA DE GUADAIRA": "SEVILLA", "UTRERA": "SEVILLA",
+    "MOTRIL": "GRANADA", "ARMILLA": "GRANADA",
+    "MERIDA": "BADAJOZ", "DON BENITO": "BADAJOZ",
+    "TALAVERA": "TOLEDO", "TALAVERA DE LA REINA": "TOLEDO",
+    "LINARES": "JAÉN", "UBEDA": "JAÉN",
+    "VILA REAL": "CASTELLÓN", "BENICARLO": "CASTELLÓN", "BURRIANA": "CASTELLÓN",
+    "PONFERRADA": "LEÓN"
+  };
+  const CITY_KEYS_SORTED = Object.keys(SPAIN_CITY_TO_PROVINCE).sort((a, b) => b.length - a.length);
+
+  const KNOWN_COUNTRIES = new Set([
+    "PAKISTAN", "INDIA", "BANGLADESH", "MARRUECOS", "MOROCCO", "ANGOLA", "COLOMBIA", "VENEZUELA",
+    "ARGENTINA", "PERU", "ECUADOR", "BOLIVIA", "BRASIL", "BRAZIL", "CUBA", "MEXICO", "CHILE",
+    "URUGUAY", "PARAGUAY", "HONDURAS", "NICARAGUA", "GUATEMALA", "SALVADOR", "EL SALVADOR",
+    "REPUBLICA DOMINICANA", "DOMINICANA", "COSTA RICA", "PANAMA", "CHINA", "FILIPINAS", "PHILIPPINES",
+    "SENEGAL", "NIGERIA", "GHANA", "GAMBIA", "GUINEA", "MALI", "ARGELIA", "ALGERIA", "TUNEZ", "TUNISIA",
+    "EGIPTO", "EGYPT", "SIRIA", "SYRIA", "LIBANO", "LEBANON", "JORDANIA", "IRAN", "IRAK", "IRAQ",
+    "AFGANISTAN", "NEPAL", "SRI LANKA", "UCRANIA", "UKRAINE", "RUSIA", "RUSSIA", "GEORGIA",
+    "ARMENIA", "RUMANIA", "ROMANIA", "BULGARIA", "POLONIA", "POLAND", "ITALIA", "ITALY", "FRANCIA",
+    "FRANCE", "PORTUGAL", "ALEMANIA", "GERMANY", "REINO UNIDO", "TURQUIA", "TURKEY", "ESTADOS UNIDOS",
+    "USA", "CANADA", "SUDAFRICA", "CAMERUN", "CONGO", "CABO VERDE", "MOZAMBIQUE"
+  ]);
+
+  const TRAMITE_KEYWORD_RE = /\b(?:toma\s+de\s+huellas|huellas|recogida(?:\s+de\s+(?:la\s+)?tie)?|expedici[oó]n(?:\s+de\s+tarjeta)?|renovaci[oó]n|pr[oó]rroga|estancia|estudios|arraigo|familiar(?:\s+de\s+ciudadano)?|comunitario|nacionalidad|asignaci[oó]n(?:\s+de\s+nie)?|certificados?|residentes?|no\s+residentes?|residencia|trabajo|reagrupaci[oó]n|larga\s+duraci[oó]n|carta\s+de\s+invitaci[oó]n|invitaci[oó]n|regreso|autorizaci[oó]n|modificaci[oó]n|asilo|protecci[oó]n\s+internacional|polic[ií]a[\s\-]+|extranjer[ií]a|duplicado|temporal|cuenta\s+ajena|cuenta\s+propia|recuperaci[oó]n|canje|baja\s+por|tarjeta\s+de\s+identidad|tie|nif|cue|ue)\b/i;
+
+  function resolveProvinceOrCityExact(raw) {
+    const n = norm(raw);
+    if (!n) return "";
+    for (const p of SPAIN_PROVINCES) {
+      if (norm(p) === n) return upper(p);
+    }
+    const key = n.toUpperCase();
+    if (SPAIN_CITY_TO_PROVINCE[key]) return SPAIN_CITY_TO_PROVINCE[key];
+    return "";
+  }
+
+  function findProvinceOrCityInText(raw) {
+    const n = ` ${norm(raw)} `;
+    if (!n.trim()) return null;
+    for (const p of SPAIN_PROVINCES) {
+      const np = norm(p);
+      if (np && n.includes(` ${np} `)) {
+        return { prov: upper(p), matched: np };
+      }
+    }
+    for (const c of CITY_KEYS_SORTED) {
+      const nc = norm(c);
+      if (nc && n.includes(` ${nc} `)) {
+        return { prov: SPAIN_CITY_TO_PROVINCE[c], matched: nc };
+      }
+    }
+    return null;
+  }
+
   function splitTrailingProvince(rawLeft, smashedOnly = false) {
     const trimmed = String(rawLeft || "").trim();
     if (!trimmed) return { prevName: "", prov: "" };
@@ -63,26 +141,28 @@
   }
 
   function detectDocType(docNum) {
-    const v = upper(String(docNum || "").trim()).replace(/\s+/g, "");
+    const v = upper(String(docNum || "").trim()).replace(/[\s\-]+/g, "");
     if (/^[XYZ]\d{7}[A-Z]$/.test(v)) return "NIE";
     if (/^\d{8}[A-Z]$/.test(v)) return "DNI";
     return "PASAPORTE";
   }
 
   function normalizeYear(raw) {
-    const d = String(raw || "").replace(/\D/g, "");
+    const s = String(raw || "").trim();
+    const d = s.replace(/\D/g, "");
     if (/^(?:19|20)\d{2}$/.test(d)) return d;
-    return "";
+    const m1 = s.match(/(?:^|\D)((?:19|20)\d{2})(?:\D|$)/);
+    return m1 ? m1[1] : "";
   }
 
   function normalizeExpiry(raw) {
     const s = String(raw || "").trim();
     if (!s) return "";
     // YYYY-MM-DD -> DD/MM/YYYY
-    let m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+    let m = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/);
     if (m) return `${m[3].padStart(2, "0")}/${m[2].padStart(2, "0")}/${m[1]}`;
-    // DD/MM/YYYY or DD-MM-YYYY
-    m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    // DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
+    m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
     if (m) return `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}/${m[3]}`;
     // DDMMYYYY
     const d = s.replace(/\D/g, "");
@@ -97,14 +177,90 @@
     const day = Number(m[1]);
     const mon = Number(m[2]);
     const yr = Number(m[3]);
-    return day >= 1 && day <= 31 && mon >= 1 && mon <= 12 && yr >= 1990 && yr <= 2100;
+    return day >= 1 && day <= 31 && mon >= 1 && mon <= 12 && yr >= 1900 && yr <= 2100;
+  }
+
+  function classifyDate(raw) {
+    const n = normalizeExpiry(raw);
+    const m = n.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!m) return null;
+    const day = Number(m[1]);
+    const mon = Number(m[2]);
+    const yr = Number(m[3]);
+    if (day < 1 || day > 31 || mon < 1 || mon > 12 || yr < 1900 || yr > 2100) return null;
+    const nowYr = new Date().getFullYear();
+    if (yr <= nowYr - 10) return { kind: "birthYear", value: String(yr) };
+    if (yr >= nowYr - 5) return { kind: "cardExpiry", value: n };
+    return { kind: "cardExpiry", value: n };
+  }
+
+  function isEmailLike(val) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(val || "").trim());
+  }
+
+  function isPhoneLike(val) {
+    const s = String(val || "").trim();
+    if (!s || /[a-z]/i.test(s)) return false;
+    const digits = s.replace(/\D/g, "");
+    return digits.length >= 9 && digits.length <= 15 && /^[+\d\s\-().]+$/.test(s);
   }
 
   function isOfficeLike(val) {
     const clean = String(val || "").trim();
     if (!clean) return false;
     if (/^any\s*office$/i.test(clean) || /^cualquier/i.test(clean)) return true;
-    return /\b(?:oex|oficina|comisaria|sede|cnp|ebani|policia|brigada|avda|calle|c\/)\b/i.test(clean) || /\d/.test(clean);
+    return /\b(?:oex|oficina|comisaria|sede|cnp|ebani|policia\s+nacional\s+avda|brigada|avda|calle|c\/)\b/i.test(clean);
+  }
+
+  function isPlausibleDocToken(tok, strict = false) {
+    const c = upper(String(tok || "").trim()).replace(/[\s\-]+/g, "");
+    if (!c) return false;
+    if (/^[XYZ]\d{7}[A-Z]$/.test(c)) return true;
+    if (/^\d{8}[A-Z]$/.test(c)) return true;
+    if (isPhoneLike(tok) || validExpiry(tok) || /^(?:19|20)\d{2}$/.test(c)) return false;
+    if (/^(?:[A-Z]{0,3}\d{4,12}[A-Z]{0,2}|\d{4,10}[A-Z]{1,3})$/.test(c) && c.length >= (strict ? 6 : 5) && c.length <= 15) {
+      const digits = (c.match(/\d/g) || []).length;
+      return digits >= (strict ? 4 : 3) && !/^\d{9,}$/.test(c);
+    }
+    return false;
+  }
+
+  function isProbableName(val) {
+    const s = String(val || "").trim();
+    if (!s || s.length < 3 || /\d/.test(s) || isEmailLike(s) || isOfficeLike(s)) return false;
+    if (!/^[\p{L}][\p{L}'’.\-]*(?:\s+[\p{L}][\p{L}'’.\-]*)+$/u.test(s)) return false;
+    const n = norm(s);
+    if (resolveProvinceOrCityExact(n)) return false;
+    if (KNOWN_COUNTRIES.has(n.toUpperCase())) return false;
+    if (TRAMITE_KEYWORD_RE.test(s)) return false;
+    return true;
+  }
+
+  function makeEmptyRec(defProv = "", defTram = "") {
+    return {
+      name: "",
+      provincias: upper(defProv || ""),
+      tramites: upper(defTram || ""),
+      docType: "NIE",
+      docNumber: "",
+      fullName: "",
+      nationality: "",
+      birthYear: "",
+      cardExpiry: ""
+    };
+  }
+
+  function finalizeRec(rec) {
+    rec.provincias = upper(rec.provincias || "");
+    rec.tramites = upper(rec.tramites || "");
+    rec.docNumber = upper(String(rec.docNumber || "").replace(/[\s\-]+/g, ""));
+    if (rec.docNumber && !rec.docType) rec.docType = detectDocType(rec.docNumber);
+    rec.fullName = upper(String(rec.fullName || "").trim());
+    rec.birthYear = normalizeYear(rec.birthYear || "");
+    rec.cardExpiry = rec.cardExpiry && validExpiry(rec.cardExpiry) ? normalizeExpiry(rec.cardExpiry) : "";
+    rec.nationality = upper(String(rec.nationality || "").trim());
+    rec.name = rec.fullName || [rec.provincias, rec.docNumber].filter(Boolean).join(" ") || rec.docNumber || "Entry";
+    return rec;
   }
 
   function assignTailExtras(rec, extras) {
@@ -112,33 +268,423 @@
     (extras || []).forEach(val => {
       const clean = String(val || "").trim();
       if (!clean) return;
-      // Ignore duplicate Passport Name matching fullName
       if (nameNorm && norm(clean) === nameNorm) return;
+      if (isEmailLike(clean) || isPhoneLike(clean)) return;
       if (!rec.birthYear && /^(?:19|20)\d{2}$/.test(clean)) {
         rec.birthYear = clean;
-      } else if (!rec.cardExpiry && validExpiry(clean)) {
-        rec.cardExpiry = normalizeExpiry(clean);
-      } else if (isOfficeLike(clean)) {
-        // Ignore office column in pasted CSV data
+      } else if (validExpiry(clean)) {
+        const cls = classifyDate(clean);
+        if (cls?.kind === "birthYear" && !rec.birthYear) rec.birthYear = cls.value;
+        else if (!rec.cardExpiry) rec.cardExpiry = normalizeExpiry(clean);
+      } else if (!rec.provincias && resolveProvinceOrCityExact(clean)) {
+        rec.provincias = resolveProvinceOrCityExact(clean);
+      } else if (!rec.tramites && TRAMITE_KEYWORD_RE.test(clean)) {
+        rec.tramites = upper(clean);
+      } else if (!rec.docNumber && isPlausibleDocToken(clean, true)) {
+        rec.docNumber = upper(clean).replace(/[\s\-]+/g, "");
+        rec.docType = detectDocType(rec.docNumber);
+      } else if (isOfficeLike(clean) || /\d/.test(clean)) {
+        // Ignore office column or noisy numeric values in pasted data
         return;
-      } else if (!rec.nationality) {
+      } else if (!rec.nationality && (KNOWN_COUNTRIES.has(norm(clean).toUpperCase()) || clean.split(/\s+/).length <= 2)) {
         rec.nationality = upper(clean);
       }
     });
   }
 
-  function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
-    let text = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
-    if (!text) return [];
-    text = text.replace(/\t+/g, ",");
-    if (!text.includes(",") && text.includes(";")) text = text.replace(/;/g, ",");
-    text = text.replace(
-      /^\s*provincia\s*,\s*tr[aá]mite\s*,\s*(?:nie|dni|doc(?:ument)?|document\s*number|pasaporte|passport)(?:\s*\/\s*(?:nie|dni|pasaporte|passport))?\s*,\s*(?:full\s*)?(?:name|nombre)(?:\s*,\s*(?:passport\s*name|date\s*of\s*birth|dob|nacimiento|birth\s*year|a[ñn]o(?:\s*de\s*nacimiento)?|expiry(?:\s*date)?|card\s*expiry|fecha(?:\s*de)?\s*caducidad|caducidad|office|oficina|nationality|nacionalidad|pa[ií]s|phone|tel[eé]fono|email))*\s*/i,
-      ""
-    );
+  function stripLabeledPrefix(line) {
+    const m = String(line || "").match(/^\s*([a-záéíóúüñA-ZÁÉÍÓÚÜÑ][a-záéíóúüñA-ZÁÉÍÓÚÜÑ\s\/._-]{0,28}?)\s*[:=]\s*(.+)$/);
+    if (!m) return null;
+    const key = norm(m[1]);
+    const val = m[2].trim();
+    if (!val) return null;
+    if (/^(?:provincia|province|prov|ciudad|city|localidad|municipio)$/.test(key)) return { kind: "prov", val };
+    if (/^(?:tramite|trámite|procedure|cita|servicio|tipo de tramite|tipo tramite)$/.test(key)) return { kind: "tram", val };
+    if (/^(?:nie|dni|pasaporte|passport|nie dni|nie dni pasaporte|doc|documento|document|document number|num doc|numero de documento|numero documento|numero|num|id|idcitado)$/.test(key)) {
+      const hintType = /pasaporte|passport/.test(key) ? "PASAPORTE" : /\bdni\b/.test(key) ? "DNI" : /\bnie\b/.test(key) ? "NIE" : "";
+      return { kind: "doc", val, hintType };
+    }
+    if (/^(?:nombre|full name|name|nombre y apellidos|apellidos y nombre|apellidos|solicitante|applicant|cliente|client|titular)$/.test(key)) return { kind: "name", val };
+    if (/^(?:ano|anio|ano de nacimiento|anio de nacimiento|nacimiento|birth year|birth|dob|date of birth|fecha de nacimiento|fecha nacimiento|f n|fn)$/.test(key)) return { kind: "birth", val };
+    if (/^(?:caducidad|fecha de caducidad|fecha caducidad|cad|expiry|expiry date|exp|card expiry|vencimiento|vence|fecha vencimiento|validez|tarjeta actual)$/.test(key)) return { kind: "expiry", val };
+    if (/^(?:nacionalidad|pais|pais de nacionalidad|country|nationality)$/.test(key)) return { kind: "nat", val };
+    if (/^(?:telefono|tel|movil|mobile|phone|whatsapp|ws|cel|celular|email|correo|e mail|mail|oficina|office|sede|comisaria|direccion|address|nota|notas|observaciones|clave|password|usuario)$/.test(key)) return { kind: "ignore", val };
+    return null;
+  }
 
+  function extractFromUnlabeledText(rawChunk, rec) {
+    let text = String(rawChunk || "").trim();
+    if (!text) return;
+
+    // 1. Strip emails, URLs, phones
+    text = text.replace(/https?:\/\/\S+/gi, " ").replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, " ");
+    // Replace phone numbers (9-15 digits with optional +, spaces, hyphens) before doc matching
+    text = text.replace(/(?:^|[\s,;|])\+?(?:\d[\s\-().]?){9,15}(?=$|[\s,;|])/g, match => {
+      const clean = match.replace(/[\s,;|]/g, "");
+      if (validExpiry(clean)) return match;
+      return " ";
+    });
+
+    // Split on explicit delimiters if present
+    const hasDelim = /[,;|\t]/.test(text);
+    if (hasDelim) {
+      const parts = text.split(/[,;|\t]+/).map(s => s.trim()).filter(Boolean);
+      const leftover = [];
+      for (const p of parts) {
+        if (!p || isEmailLike(p) || isPhoneLike(p)) continue;
+        const labeled = stripLabeledPrefix(p);
+        if (labeled) {
+          applyLabeledPair(rec, labeled);
+          continue;
+        }
+        if (/^(?:19|20)\d{2}$/.test(p) && !rec.birthYear) {
+          rec.birthYear = p;
+          continue;
+        }
+        if (validExpiry(p)) {
+          const cls = classifyDate(p);
+          if (cls?.kind === "birthYear" && !rec.birthYear) rec.birthYear = cls.value;
+          else if (!rec.cardExpiry) rec.cardExpiry = normalizeExpiry(p);
+          continue;
+        }
+        const docCompact = upper(p).replace(/[\s\-]+/g, "");
+        if (!rec.docNumber && isPlausibleDocToken(p, true)) {
+          rec.docNumber = docCompact;
+          rec.docType = detectDocType(docCompact);
+          continue;
+        }
+        const provExact = resolveProvinceOrCityExact(p);
+        if (provExact && !rec.provincias) {
+          rec.provincias = provExact;
+          continue;
+        }
+        if (!rec.tramites && TRAMITE_KEYWORD_RE.test(p) && !isOfficeLike(p)) {
+          rec.tramites = upper(p);
+          continue;
+        }
+        if (KNOWN_COUNTRIES.has(norm(p).toUpperCase()) && !rec.nationality) {
+          rec.nationality = upper(p);
+          continue;
+        }
+        if (isOfficeLike(p)) continue;
+        leftover.push(p);
+      }
+      for (const p of leftover) {
+        if (!rec.fullName && isProbableName(p)) {
+          rec.fullName = upper(p);
+        } else if (!rec.nationality && !/\d/.test(p) && p.split(/\s+/).length === 1 && !resolveProvinceOrCityExact(p)) {
+          rec.nationality = upper(p);
+        } else if (!rec.tramites && !/\d/.test(p) && p.length >= 6) {
+          rec.tramites = upper(p);
+        }
+      }
+      return;
+    }
+
+    // 2. Pure free-form space-separated text
+    let work = text;
+
+    // Extract full dates (DD/MM/YYYY, YYYY-MM-DD, DD-MM-YYYY, DD.MM.YYYY)
+    work = work.replace(/\b(\d{4}[\/\-.]\d{1,2}[\/\-.]\d{1,2}|\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{4})\b/g, m => {
+      if (validExpiry(m)) {
+        const cls = classifyDate(m);
+        if (cls?.kind === "birthYear" && !rec.birthYear) rec.birthYear = cls.value;
+        else if (!rec.cardExpiry) rec.cardExpiry = normalizeExpiry(m);
+        return " ";
+      }
+      return m;
+    });
+
+    // Extract NIE / DNI (allowing optional single space/hyphen separators)
+    if (!rec.docNumber) {
+      const nieMatch = work.match(/\b([XYZxyz])[\s\-]?(\d{7})[\s\-]?([A-Za-z])\b/);
+      if (nieMatch) {
+        rec.docNumber = upper(nieMatch[1] + nieMatch[2] + nieMatch[3]);
+        rec.docType = "NIE";
+        work = work.replace(nieMatch[0], " ");
+      } else {
+        const dniMatch = work.match(/\b(\d{8})[\s\-]?([A-Za-z])\b/);
+        if (dniMatch) {
+          rec.docNumber = upper(dniMatch[1] + dniMatch[2]);
+          rec.docType = "DNI";
+          work = work.replace(dniMatch[0], " ");
+        } else {
+          // Passport token: 6-15 alphanumeric with at least 4 digits
+          const pasRe = /\b([A-Za-z0-9]{6,15})\b/g;
+          let pm;
+          while ((pm = pasRe.exec(work)) !== null) {
+            if (isPlausibleDocToken(pm[1], true)) {
+              rec.docNumber = upper(pm[1]);
+              rec.docType = detectDocType(rec.docNumber);
+              work = work.slice(0, pm.index) + " " + work.slice(pm.index + pm[0].length);
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // Extract standalone 4-digit birth year (19xx - current year)
+    const nowYr = new Date().getFullYear();
+    work = work.replace(/\b((?:19|20)\d{2})\b/g, m => {
+      const yr = Number(m);
+      if (!rec.birthYear && yr >= 1920 && yr <= nowYr) {
+        rec.birthYear = m;
+        return " ";
+      }
+      return m;
+    });
+
+    // Extract known Trámite phrase if present
+    if (!rec.tramites) {
+      const tramMatch = work.match(/(?:polic[ií]a[\s\-]+)?(?:toma\s+de\s+huellas|recogida(?:\s+de\s+(?:la\s+)?tie)?|expedici[oó]n(?:\s+de\s+tarjeta(?:\s+de\s+identidad(?:\s+de\s+extranjero)?)?)?|renovaci[oó]n(?:\s+de\s+residencia)?|pr[oó]rroga(?:\s+de\s+estancia)?|arraigo(?:\s+(?:social|laboral|familiar|para\s+la\s+formaci[oó]n))?|asignaci[oó]n(?:\s+de\s+nie)?|certificados?(?:\s+de\s+(?:residente|no\s+residente|registro))?|reagrupaci[oó]n(?:\s+familiar)?|carta\s+de\s+invitaci[oó]n|autorizaci[oó]n(?:\s+de\s+regreso)?|larga\s+duraci[oó]n|familiar\s+de\s+ciudadano(?:\s+de\s+la\s+ue)?|duplicado|canje(?:\s+de\s+permiso)?|huellas|asilo|nacionalidad)/i);
+      if (tramMatch) {
+        rec.tramites = upper(tramMatch[0].trim());
+        work = work.replace(tramMatch[0], " ");
+      }
+    }
+
+    // Extract Province / City name
+    if (!rec.provincias) {
+      const pHit = findProvinceOrCityInText(work);
+      if (pHit) {
+        rec.provincias = pHit.prov;
+        const pRe = new RegExp(`\\b${pHit.matched.replace(/\s+/g, "\\s+")}\\b`, "i");
+        const stripped = normCompact(work).replace(pRe, " ");
+        // Remove matching province tokens cleanly by word boundary on original text
+        const words = work.split(/\s+/).filter(Boolean);
+        const matchWords = pHit.matched.split(/\s+/);
+        for (let i = 0; i <= words.length - matchWords.length; i++) {
+          const sliceNorm = norm(words.slice(i, i + matchWords.length).join(" "));
+          if (sliceNorm === pHit.matched) {
+            words.splice(i, matchWords.length);
+            break;
+          }
+        }
+        work = words.join(" ") || stripped;
+      }
+    }
+
+    // Clean stray punctuation and separators
+    const cleanedLeft = work.replace(/[–—\-_=•:;,|]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!cleanedLeft) return;
+
+    // Check if remaining words contain a known country at the end
+    const wList = cleanedLeft.split(" ").filter(Boolean);
+    if (!rec.nationality && wList.length >= 2) {
+      const lastTwo = norm(wList.slice(-2).join(" ")).toUpperCase();
+      const lastOne = norm(wList[wList.length - 1]).toUpperCase();
+      if (KNOWN_COUNTRIES.has(lastTwo)) {
+        rec.nationality = upper(wList.splice(-2).join(" "));
+      } else if (KNOWN_COUNTRIES.has(lastOne)) {
+        rec.nationality = upper(wList.pop());
+      }
+    } else if (!rec.nationality && wList.length === 1 && KNOWN_COUNTRIES.has(norm(wList[0]).toUpperCase())) {
+      rec.nationality = upper(wList.pop());
+    }
+
+    const maybeName = wList.join(" ").trim();
+    if (!rec.fullName && isProbableName(maybeName)) {
+      rec.fullName = upper(maybeName);
+    }
+  }
+
+  function applyLabeledPair(rec, pair) {
+    if (!pair || pair.kind === "ignore") return;
+    const { kind, val, hintType } = pair;
+    if (kind === "prov") {
+      rec.provincias = resolveProvinceOrCityExact(val) || upper(val);
+    } else if (kind === "tram") {
+      rec.tramites = upper(val);
+    } else if (kind === "doc") {
+      const cleaned = upper(val).replace(/[\s\-]+/g, "");
+      if (cleaned) {
+        rec.docNumber = cleaned;
+        rec.docType = hintType || detectDocType(cleaned);
+      }
+    } else if (kind === "name") {
+      if (!isEmailLike(val) && !isPhoneLike(val)) rec.fullName = upper(val);
+    } else if (kind === "birth") {
+      const yr = normalizeYear(val);
+      if (yr) rec.birthYear = yr;
+    } else if (kind === "expiry") {
+      if (validExpiry(val)) rec.cardExpiry = normalizeExpiry(val);
+    } else if (kind === "nat") {
+      if (!isOfficeLike(val)) rec.nationality = upper(val);
+    }
+  }
+
+  function parseLabeledBlocks(text, defaultProv = "", defaultTram = "") {
+    const rawLines = text.split("\n").map(l => l.replace(/^[\s•▪*\-]+(?=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9])/, "").trim());
+    const results = [];
+    let currentProv = upper(defaultProv);
+    let currentTram = upper(defaultTram);
+    let cur = makeEmptyRec(currentProv, currentTram);
+    let hasAnyField = false;
+
+    const flush = () => {
+      if (!hasAnyField) return;
+      if (cur.provincias) currentProv = cur.provincias;
+      else if (currentProv) cur.provincias = currentProv;
+      if (cur.tramites) currentTram = cur.tramites;
+      else if (currentTram) cur.tramites = currentTram;
+      if (cur.docNumber || (cur.fullName && (cur.provincias || cur.tramites))) {
+        results.push(finalizeRec(cur));
+      }
+      cur = makeEmptyRec(currentProv, currentTram);
+      hasAnyField = false;
+    };
+
+    for (const line of rawLines) {
+      if (!line) {
+        flush();
+        continue;
+      }
+      // Split inline pairs separated by | or ; (e.g. "NIE: Z2132963V | Nombre: Ali | Ciudad: Marbella")
+      const segments = /[|;]/.test(line) ? line.split(/[|;]+/).map(s => s.trim()).filter(Boolean) : [line];
+      for (const seg of segments) {
+        const pair = stripLabeledPrefix(seg);
+        if (pair) {
+          if (pair.kind === "ignore") continue;
+          // Start a new entry if this record already has a doc/name and a duplicate doc/name label arrives
+          if ((pair.kind === "doc" && cur.docNumber) || (pair.kind === "name" && cur.fullName && cur.docNumber)) {
+            flush();
+          }
+          applyLabeledPair(cur, pair);
+          hasAnyField = true;
+          if (pair.kind === "prov" && cur.provincias) currentProv = cur.provincias;
+          if (pair.kind === "tram" && cur.tramites) currentTram = cur.tramites;
+        } else {
+          const temp = makeEmptyRec();
+          extractFromUnlabeledText(seg, temp);
+          if (temp.docNumber && cur.docNumber) flush();
+          if (temp.docNumber && !cur.docNumber) { cur.docNumber = temp.docNumber; cur.docType = temp.docType; hasAnyField = true; }
+          if (temp.fullName && !cur.fullName) { cur.fullName = temp.fullName; hasAnyField = true; }
+          if (temp.birthYear && !cur.birthYear) { cur.birthYear = temp.birthYear; hasAnyField = true; }
+          if (temp.cardExpiry && !cur.cardExpiry) { cur.cardExpiry = temp.cardExpiry; hasAnyField = true; }
+          if (temp.provincias) { cur.provincias = temp.provincias; currentProv = temp.provincias; hasAnyField = true; }
+          if (temp.tramites) { cur.tramites = temp.tramites; currentTram = temp.tramites; hasAnyField = true; }
+          if (temp.nationality && !cur.nationality) { cur.nationality = temp.nationality; hasAnyField = true; }
+        }
+      }
+    }
+    flush();
+    return results;
+  }
+
+  function parseSmartFreeText(text, defaultProv = "", defaultTram = "") {
+    const rawLines = text.split("\n").map(l => l.replace(/^[\s•▪*]+/, "").trim()).filter(Boolean);
+    const results = [];
+    let currentProv = upper(defaultProv);
+    let currentTram = upper(defaultTram);
+    let pending = null;
+
+    const flushPending = () => {
+      if (!pending) return;
+      if (!pending.provincias && currentProv) pending.provincias = currentProv;
+      if (!pending.tramites && currentTram) pending.tramites = currentTram;
+      if (pending.docNumber || pending.fullName) {
+        results.push(finalizeRec(pending));
+      }
+      pending = null;
+    };
+
+    for (const line of rawLines) {
+      if (/^(?:provincia|ciudad|nombre|nie|dni|pasaporte)\s*[,;|\t]/i.test(line)) continue;
+      const candidate = makeEmptyRec();
+      extractFromUnlabeledText(line, candidate);
+
+      const hasIdentity = !!(candidate.docNumber || candidate.fullName);
+      const hasContextOnly = !hasIdentity && (candidate.provincias || candidate.tramites);
+
+      if (candidate.docNumber) {
+        if (pending && pending.docNumber) flushPending();
+        if (!pending) pending = makeEmptyRec(currentProv, currentTram);
+        pending.docNumber = candidate.docNumber;
+        pending.docType = candidate.docType;
+        if (candidate.fullName && !pending.fullName) pending.fullName = candidate.fullName;
+        if (candidate.birthYear && !pending.birthYear) pending.birthYear = candidate.birthYear;
+        if (candidate.cardExpiry && !pending.cardExpiry) pending.cardExpiry = candidate.cardExpiry;
+        if (candidate.provincias) { pending.provincias = candidate.provincias; currentProv = candidate.provincias; }
+        if (candidate.tramites) { pending.tramites = candidate.tramites; currentTram = candidate.tramites; }
+        if (candidate.nationality && !pending.nationality) pending.nationality = candidate.nationality;
+        // Only auto-flush immediately when both doc AND name were on the same single line
+        if (candidate.docNumber && candidate.fullName) flushPending();
+        continue;
+      }
+
+      if (candidate.fullName) {
+        if (pending && !pending.fullName && pending.docNumber) {
+          pending.fullName = candidate.fullName;
+          if (candidate.birthYear && !pending.birthYear) pending.birthYear = candidate.birthYear;
+          if (candidate.cardExpiry && !pending.cardExpiry) pending.cardExpiry = candidate.cardExpiry;
+          if (candidate.provincias) { pending.provincias = candidate.provincias; currentProv = candidate.provincias; }
+          if (candidate.tramites) { pending.tramites = candidate.tramites; currentTram = candidate.tramites; }
+          if (candidate.nationality && !pending.nationality) pending.nationality = candidate.nationality;
+        } else {
+          flushPending();
+          pending = candidate;
+          if (!pending.provincias && currentProv) pending.provincias = currentProv;
+          if (!pending.tramites && currentTram) pending.tramites = currentTram;
+        }
+        continue;
+      }
+
+      if (pending && (candidate.birthYear || candidate.cardExpiry || candidate.nationality || candidate.provincias || candidate.tramites)) {
+        if (candidate.birthYear && !pending.birthYear) pending.birthYear = candidate.birthYear;
+        if (candidate.cardExpiry && !pending.cardExpiry) pending.cardExpiry = candidate.cardExpiry;
+        if (candidate.nationality && !pending.nationality) pending.nationality = candidate.nationality;
+        if (candidate.provincias) { pending.provincias = candidate.provincias; currentProv = candidate.provincias; }
+        if (candidate.tramites) { pending.tramites = candidate.tramites; currentTram = candidate.tramites; }
+        continue;
+      }
+
+      if (hasContextOnly) {
+        if (candidate.provincias) currentProv = candidate.provincias;
+        if (candidate.tramites) currentTram = candidate.tramites;
+      }
+    }
+    flushPending();
+    return results.filter(r => r.docNumber || (r.fullName && (r.provincias || r.tramites)));
+  }
+
+  function parseBulkEntries(rawText, defaultProv = "", defaultTram = "") {
+    let text = String(rawText || "")
+      .replace(/[\u200B-\u200F\uFEFF]/g, "")
+      .replace(/\r\n/g, "\n")
+      .replace(/\r/g, "\n")
+      .trim();
+    if (!text) return [];
+
+    // 1. Labeled / WhatsApp / Key:Value format (e.g. "NIE: Z2132963V", "Ciudad: Madrid", "Año: 1992")
+    const labeledLines = text.split("\n").filter(l => {
+      const p = stripLabeledPrefix(l.replace(/^[\s•▪*\-]+/, ""));
+      return p && p.kind !== "ignore";
+    });
+    const hasInlineLabeled = /[|;][^|\n;]*[:=]/.test(text);
+    if (labeledLines.length >= 1 || hasInlineLabeled) {
+      const labeled = parseLabeledBlocks(text, defaultProv, defaultTram);
+      if (labeled.length > 0) return labeled;
+    }
+
+    // 2. Normalize tabs/semicolons/pipes for CSV & delimited parsing
+    const csvText = text
+      .replace(/\t+/g, ",")
+      .replace(
+        /^\s*(?:provincia|ciudad|city)\s*,\s*tr[aá]mite\s*,\s*(?:nie|dni|doc(?:ument)?|document\s*number|pasaporte|passport)(?:\s*\/\s*(?:nie|dni|pasaporte|passport))?\s*,\s*(?:full\s*)?(?:name|nombre)(?:\s*,\s*(?:passport\s*name|date\s*of\s*birth|dob|nacimiento|birth\s*year|a[ñn]o(?:\s*de\s*nacimiento)?|expiry(?:\s*date)?|card\s*expiry|fecha(?:\s*de)?\s*caducidad|caducidad|ciudad|office|oficina|nationality|nacionalidad|pa[ií]s|phone|tel[eé]fono|email))*\s*/i,
+        ""
+      );
+    const normCsv = !csvText.includes(",") && csvText.includes(";") ? csvText.replace(/;/g, ",") : csvText;
+
+    // 3. Smashed single-line or standard Provincia,Tramite,NIE,Name CSV
     const docRe = /,\s*([XYZxyz]\d{7}[A-Za-z]|\d{8}[A-Za-z]|(?=(?:[A-Za-z]*\d){4})[A-Za-z0-9]{6,15})\s*,(?=\s*[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/g;
-    const matches = [...text.matchAll(docRe)];
+    const matches = [...normCsv.matchAll(docRe)].filter(m => {
+      const cand = m[1];
+      if (isPhoneLike(cand)) return false;
+      const after = normCsv.slice(m.index + m[0].length).split(/[\n,]/)[0].trim();
+      if (isEmailLike(after)) return false;
+      return true;
+    });
 
     if (matches.length > 0) {
       const results = [];
@@ -150,7 +696,7 @@
         const docNumber = upper(m[1]).replace(/\s+/g, "");
         const docType = detectDocType(docNumber);
         const segStart = i === 0 ? 0 : matches[i - 1].index + matches[i - 1][0].length;
-        const between = text.slice(segStart, m.index).trim();
+        const between = normCsv.slice(segStart, m.index).trim();
 
         let prevName = "";
         let prevExtras = [];
@@ -161,10 +707,12 @@
           const parts = between.split(",").map(s => s.trim()).filter(Boolean);
           if (parts.length >= 2) {
             const pSplit = splitTrailingProvince(parts[parts.length - 2], true);
-            thisProv = pSplit.prov || upper(parts[parts.length - 2]);
+            thisProv = resolveProvinceOrCityExact(pSplit.prov || parts[parts.length - 2]) || upper(parts[parts.length - 2]);
             thisTram = upper(parts[parts.length - 1]);
           } else if (parts.length === 1) {
-            thisTram = upper(parts[0]);
+            const pEx = resolveProvinceOrCityExact(parts[0]);
+            if (pEx) thisProv = pEx;
+            else thisTram = upper(parts[0]);
           }
         } else if (between.includes("\n")) {
           const nlIdx = between.lastIndexOf("\n");
@@ -176,10 +724,12 @@
           const nextParts = nextPrefix.split(",").map(s => s.trim()).filter(Boolean);
           if (nextParts.length >= 2) {
             const pSplit = splitTrailingProvince(nextParts[nextParts.length - 2], true);
-            thisProv = pSplit.prov || upper(nextParts[nextParts.length - 2]);
+            thisProv = resolveProvinceOrCityExact(pSplit.prov || nextParts[nextParts.length - 2]) || upper(nextParts[nextParts.length - 2]);
             thisTram = upper(nextParts[nextParts.length - 1]);
           } else if (nextParts.length === 1) {
-            thisTram = upper(nextParts[0]);
+            const pEx = resolveProvinceOrCityExact(nextParts[0]);
+            if (pEx) thisProv = pEx;
+            else thisTram = upper(nextParts[0]);
           }
         } else {
           const parts = between.split(",").map(s => s.trim()).filter(Boolean);
@@ -236,7 +786,7 @@
       }
 
       const lastMatch = matches[matches.length - 1];
-      const tail = text.slice(lastMatch.index + lastMatch[0].length).trim();
+      const tail = normCsv.slice(lastMatch.index + lastMatch[0].length).trim();
       if (tail && results.length) {
         const firstLine = tail.split("\n")[0].trim();
         const tailParts = firstLine.split(",").map(s => s.trim()).filter(Boolean);
@@ -246,39 +796,19 @@
         assignTailExtras(lastRec, tailParts.slice(1));
       }
 
-      return results.filter(r => r.docNumber);
+      const validCsv = results.filter(r => r.docNumber && (r.fullName || r.provincias || r.tramites));
+      // Only trust standard positional CSV if the first entry looks like a real name (not a reordered date/city/tramite!)
+      const firstLooksStandard = validCsv.length > 0 && !validExpiry(validCsv[0].fullName) && !/^(?:19|20)\d{2}$/.test(validCsv[0].fullName) && !resolveProvinceOrCityExact(validCsv[0].fullName) && !TRAMITE_KEYWORD_RE.test(validCsv[0].fullName);
+      if (firstLooksStandard) {
+        return validCsv.map(finalizeRec);
+      }
     }
 
-    const parsed = [];
-    let lastP = upper(defaultProv);
-    let lastT = upper(defaultTram);
-    for (const rawLine of text.split("\n")) {
-      const line = rawLine.trim();
-      if (!line || /^provincia\s*,/i.test(line)) continue;
-      const parts = line.split(",").map(s => s.trim());
-      if (parts.length < 3) continue;
-      const pVal = upper(parts[0] || lastP);
-      const tVal = upper(parts[1] || lastT);
-      const docVal = upper(parts[2] || "").replace(/\s+/g, "");
-      const nameVal = upper(parts[3] || "");
-      if (!docVal && !nameVal) continue;
-      if (pVal) lastP = pVal;
-      if (tVal) lastT = tVal;
-      const rec = {
-        name: nameVal || `${pVal} ${docVal}`,
-        provincias: pVal,
-        tramites: tVal,
-        docType: detectDocType(docVal),
-        docNumber: docVal,
-        fullName: nameVal,
-        nationality: "",
-        birthYear: "",
-        cardExpiry: ""
-      };
-      assignTailExtras(rec, parts.slice(4));
-      parsed.push(rec);
-    }
-    return parsed;
+    // 4. Universal smart parser for ANY reordered CSV, pipe/semicolon/tab, or free-form plain text
+    const smart = parseSmartFreeText(text, defaultProv, defaultTram);
+    if (smart.length > 0) return smart;
+
+    return [];
   }
 
   let profiles = [];
@@ -294,6 +824,9 @@
   let panelTramite = "__ALL__";
   let userPickedFilter = false;
   let userPickedTramite = false;
+  const visitedTramites = new Set();
+  const lastActiveByTramite = new Map();
+  let docFillTimer = null;
   let addFormOpen = false;
   let bulkDraft = "";
   let panelMsg = "";
@@ -305,12 +838,19 @@
   let manualPausedPage = "";
   let lastObservedPageKind = "";
 
+  function clearDocFillTimer() {
+    if (docFillTimer) {
+      clearTimeout(docFillTimer);
+      docFillTimer = null;
+    }
+  }
+
   function clearManualPause() {
     manualPausedPage = "";
   }
 
   function pausePageForUser(kind = pageKind()) {
-    if (kind === "province" || kind === "procedure") {
+    if (kind === "province" || kind === "procedure" || kind === "applicant") {
       manualPausedPage = kind;
     }
   }
@@ -380,7 +920,6 @@
     if (!e || value == null || value === "") return "";
     const v = keepCase ? String(value) : upper(value);
     if (e.value !== v) {
-      e.focus();
       e.value = v;
       fire(e, ["keyup"]);
     }
@@ -430,9 +969,9 @@
     const chosen = radios.find(r => r.checked);
     const textInputs = [...document.querySelectorAll('input:not([type]),input[type="text"],input[type="tel"]')]
       .filter(e => visible(e) && !e.disabled && !e.readOnly && !e.closest("#exas-v5-panel"));
-    const nonName = textInputs.filter(e => !/nombre y apellidos|ano de nacimiento|anio de nacimiento|nacimiento|caducidad|fecha de caducidad|tarjeta actual|anno|fecha/.test(context(e)));
+    const nonName = textInputs.filter(e => !/nombre y apellidos|ano de nacimiento|anio de nacimiento|nacimiento|caducidad|fecha de caducidad|tarjeta actual|anno|fecha|pais de nacionalidad|nacionalidad/.test(context(e)));
 
-    const explicit = nonName.find(e => /nie|dni|pasaporte|documento|numero/.test(context(e)));
+    const explicit = nonName.find(e => /idcitado|nie|dni|pasaporte|passport|documento|numero/.test(context(e)));
     if (explicit) return explicit;
 
     if (chosen) {
@@ -486,9 +1025,33 @@
     return s.selectedOptions?.[0]?.textContent?.trim() || "";
   }
 
+  function getDocRadioLabelEl(e) {
+    if (!e) return null;
+    if (e.id) {
+      const lblFor = document.querySelector(`label[for="${CSS.escape(e.id)}"]`);
+      if (lblFor) return lblFor;
+    }
+    return e.closest("label");
+  }
+
+  function getDocRadioText(e) {
+    if (!e) return "";
+    const parts = [];
+    const lbl = getDocRadioLabelEl(e);
+    if (lbl?.innerText) parts.push(lbl.innerText);
+    const own = [e.getAttribute("aria-label"), e.getAttribute("title"), e.value, e.id].filter(Boolean);
+    if (!parts.length && own.length) parts.push(own.join(" "));
+    if (!parts.length && e.parentElement && e.parentElement.querySelectorAll('input[type="radio"]').length === 1) {
+      parts.push(e.parentElement.innerText || "");
+    }
+    return norm(parts.join(" "));
+  }
+
   function selectedDoc() {
-    const r = [...document.querySelectorAll('input[type="radio"]:checked')].find(e => visible(e) && !e.closest("#exas-v5-panel"));
-    return r ? (r.closest("label")?.innerText || r.parentElement?.innerText || "").trim() : "";
+    const r = [...document.querySelectorAll('input[type="radio"]:checked')].find(e => !e.closest("#exas-v5-panel") && (visible(e) || visible(getDocRadioLabelEl(e) || e)));
+    if (!r) return "";
+    const lbl = getDocRadioLabelEl(r);
+    return (lbl?.innerText || r.value || r.getAttribute("aria-label") || "").trim();
   }
 
   function profileProvinces(p) {
@@ -640,27 +1203,84 @@
     } catch (_) {}
   }
 
+  function matchesDocRadio(e, dt) {
+    const t = getDocRadioText(e);
+    const meta = norm([e.id, e.value, e.getAttribute("aria-label"), e.getAttribute("title")].filter(Boolean).join(" "));
+    const compactId = String(e.id || "").toLowerCase();
+    const compactVal = String(e.value || "").toLowerCase();
+
+    if (dt === "nie") {
+      return (
+        t === "nie" ||
+        t === "n i e" ||
+        /\bnie\b|\bn i e\b/.test(t) ||
+        /\bnie\b/.test(meta) ||
+        /tipodocnie|^nie$/.test(compactId) ||
+        /^nie$/.test(compactVal)
+      );
+    }
+    if (dt === "dni") {
+      return (
+        t === "dni" ||
+        t === "d n i" ||
+        /\bdni\b|\bd n i\b/.test(t) ||
+        /\bdni\b/.test(meta) ||
+        /tipodocdni|^dni$/.test(compactId) ||
+        /^dni$/.test(compactVal)
+      );
+    }
+    if (dt === "pasaporte") {
+      return (
+        t.includes("pasaporte") ||
+        t.includes("passport") ||
+        meta.includes("pasaporte") ||
+        meta.includes("passport") ||
+        /tipodocpas|pasaporte|passport/.test(compactId) ||
+        /pasaporte|passport|^pas/.test(compactVal)
+      );
+    }
+    return t === dt;
+  }
+
   function selectDocRadio(docType) {
     const dt = norm(docType || "");
-    if (!dt) return false;
-    const radios = [...document.querySelectorAll('input[type="radio"]')].filter(e => visible(e) && !e.closest("#exas-v5-panel"));
-    const r = radios.find(e => {
-      const t = norm(e.closest("label")?.innerText || e.parentElement?.innerText || e.value || "");
-      return (
-        t === dt ||
-        (dt === "nie" && (t.includes("n i e") || t.includes("nie"))) ||
-        (dt === "dni" && (t.includes("d n i") || t.includes("dni"))) ||
-        (dt === "pasaporte" && t.includes("pasaporte"))
-      );
-    });
-    if (r) {
+    if (!dt) return { matched: false, changed: false };
+    const allRadios = [...document.querySelectorAll('input[type="radio"]')].filter(e => !e.closest("#exas-v5-panel") && !e.disabled);
+    const visRadios = allRadios.filter(e => visible(e) || visible(getDocRadioLabelEl(e) || e));
+    const pool = visRadios.length ? visRadios : allRadios;
+    const r = pool.find(e => matchesDocRadio(e, dt)) || (pool !== allRadios ? allRadios.find(e => matchesDocRadio(e, dt)) : null);
+    if (!r) return { matched: false, changed: false };
+
+    let changed = false;
+    if (!r.checked) {
+      changed = true;
+      const sx = window.scrollX;
+      const sy = window.scrollY;
+      const prevActive = document.activeElement;
+      try {
+        r.click();
+      } catch (_) {}
+      if (!r.checked) {
+        const lbl = getDocRadioLabelEl(r);
+        if (lbl) {
+          try { lbl.click(); } catch (_) {}
+        }
+      }
       if (!r.checked) {
         r.checked = true;
+        fire(r, ["click"]);
+      } else {
         fire(r);
       }
-      return true;
+      // Keep the page normal and unlocked: don't leave focus on the radio or jump scroll
+      if (document.activeElement === r && prevActive !== r) {
+        try { r.blur(); } catch (_) {}
+      }
+      if (window.scrollX !== sx || window.scrollY !== sy) {
+        try { window.scrollTo(sx, sy); } catch (_) {}
+      }
     }
-    return false;
+    return { matched: true, changed };
   }
 
   function applyProfile(opts = { report: false, manual: false }) {
@@ -706,15 +1326,32 @@
     }
 
     if (k === "applicant" && profile) {
-      if (selectDocRadio(profile.docType)) {
-        notes.push(`Type: ${upper(profile.docType)}`);
+      const effectiveDocType = profile.docType || (profile.docNumber ? detectDocType(profile.docNumber) : "");
+      const radioRes = selectDocRadio(effectiveDocType);
+      if (radioRes.matched) {
+        notes.push(`Type: ${upper(effectiveDocType)}`);
       }
-      const docOk = validDocument(profile.docType, profile.docNumber);
+      const docOk = validDocument(effectiveDocType, profile.docNumber);
       if (docOk) {
         const filledDoc = fillNieNumber(profile.docNumber);
         if (filledDoc) notes.push(`Doc: ${filledDoc}`);
+        // If switching radio (e.g. NIE -> PASAPORTE) triggers a site onclick handler that
+        // clears/re-renders the doc input, re-verify and re-fill once after 90ms.
+        if (radioRes.changed) {
+          clearDocFillTimer();
+          const expectedDoc = upper(profile.docNumber);
+          docFillTimer = setTimeout(() => {
+            docFillTimer = null;
+            if (pageKind() !== "applicant") return;
+            if (upper(profile?.docNumber || "").replace(/\s+/g, "") !== expectedDoc.replace(/\s+/g, "")) return;
+            const inp = findDocInput();
+            if (inp && upper(inp.value).replace(/\s+/g, "") !== expectedDoc.replace(/\s+/g, "")) {
+              setField(inp, expectedDoc);
+            }
+          }, 90);
+        }
       } else if (profile.docNumber && opts.report) {
-        setStatusMessage(`Invalid ${upper(profile.docType || "DOC")} format: ${upper(profile.docNumber)}`, "err");
+        setStatusMessage(`Invalid ${upper(effectiveDocType || "DOC")} format: ${upper(profile.docNumber)}`, "err");
         return;
       }
 
@@ -813,7 +1450,7 @@
     // Always-visible Quick Paste & Auto-Save field
     h += `<div class="exas-quick-save">`;
     h += `<label class="exas-label" for="exas-bulk-input" style="margin-top:0">Paste Data (auto-splits &amp; saves)</label>`;
-    h += `<textarea id="exas-bulk-input" class="exas-textarea exas-quick-ta" placeholder="Paste: Provincia,Tramite,NIE,Name (auto-saves on paste)">${esc(bulkDraft)}</textarea>`;
+    h += `<textarea id="exas-bulk-input" class="exas-textarea exas-quick-ta" placeholder="Paste ANY format: CSV, WhatsApp, or plain text (auto-detects &amp; saves)">${esc(bulkDraft)}</textarea>`;
     h += `<div class="exas-tool-row" style="margin:5px 0 0">`;
     h += `<button type="button" class="exas-tool-btn bulk" id="exas-bulk-save">Split &amp; Save</button>`;
     h += `<button type="button" class="exas-tool-btn${addFormOpen ? " active" : ""}" id="exas-toggle-add">${addFormOpen ? "Cancel" : "+ Add 1 Entry"}</button>`;
@@ -1001,7 +1638,7 @@
       const defT = panelTramite !== "__ALL__" && panelTramite !== "__UNASSIGNED__" ? panelTramite : "";
       const parsed = parseBulkEntries(raw, defP, defT);
       if (!parsed.length) {
-        setStatusMessage("No valid Provincia,Tramite,NIE,Name entries found.", "err");
+        setStatusMessage("No valid NIE/DNI/Pasaporte or Name data found.", "err");
         panelHTML();
         return;
       }
@@ -1077,7 +1714,7 @@
         return;
       }
       if (!items.length) {
-        bulkPreview.textContent = "Format: Provincia,Tramite,NIE,Name";
+        bulkPreview.textContent = "Paste any format: NIE, Name, Año, Caducidad, Ciudad/Provincia, Trámite";
         bulkPreview.className = "exas-bulk-preview err";
         return;
       }
@@ -1219,6 +1856,43 @@
       panelHTML();
     });
 
+    const getFilteredEntries = (provName, tramName) =>
+      profiles
+        .map((item, idx) => ({ item, idx }))
+        .filter(({ item }) => matchesProvince(item, provName) && matchesTramite(item, tramName));
+
+    const selectEntryByIndex = async (idx, opts = { report: true, clearEmptyDates: true, manual: true, apply: true }) => {
+      if (idx < 0 || !profiles[idx]) return;
+      active = idx;
+      profile = profiles[active];
+
+      const chosenProv =
+        panelProvince !== "__ALL__" && panelProvince !== "__UNASSIGNED__"
+          ? panelProvince
+          : profileProvinces(profile)[0] || "";
+      const chosenTram =
+        panelTramite !== "__ALL__" && panelTramite !== "__UNASSIGNED__"
+          ? panelTramite
+          : profileTramites(profile)[0] || "";
+
+      if (chosenProv) lastProvince = chosenProv;
+      if (chosenTram) lastTramite = chosenTram;
+      if (chosenProv && chosenTram) {
+        const tKey = `${norm(chosenProv)}|${norm(chosenTram)}`;
+        visitedTramites.add(tKey);
+        lastActiveByTramite.set(tKey, active);
+      }
+
+      await chrome.storage.local.set({
+        activeProfile: active,
+        lastProvince,
+        lastTramite
+      });
+      if (opts.apply !== false) {
+        applyProfile({ report: opts.report, clearEmptyDates: opts.clearEmptyDates, manual: opts.manual });
+      }
+    };
+
     info.querySelectorAll("[data-prov]").forEach(btn =>
       btn.addEventListener("click", async () => {
         clearManualPause();
@@ -1234,6 +1908,12 @@
           userPickedTramite = autoTram !== "__ALL__";
           await saveLastProvince(picked);
           await saveLastTramite(autoTram);
+
+          const matching = getFilteredEntries(picked, autoTram);
+          if (matching.length > 0 && !matching.some(m => m.idx === active)) {
+            await selectEntryByIndex(matching[0].idx, { report: false, clearEmptyDates: true, manual: true, apply: pageKind() === "applicant" });
+          }
+
           if (pageKind() === "province") {
             const selected = selectByContext([picked], ["provincia", "province"]);
             if (selected) {
@@ -1266,7 +1946,30 @@
         userPickedTramite = true;
         panelMsg = "";
         await saveLastTramite(panelTramite);
-        if (pageKind() === "procedure" && panelTramite !== "__ALL__" && panelTramite !== "__UNASSIGNED__") {
+
+        const isRealTram = panelTramite !== "__ALL__" && panelTramite !== "__UNASSIGNED__";
+        if (isRealTram) {
+          const matching = getFilteredEntries(panelProvince, panelTramite);
+          if (matching.length > 0) {
+            const tramKey = `${norm(panelProvince)}|${norm(panelTramite)}`;
+            if (!visitedTramites.has(tramKey)) {
+              visitedTramites.add(tramKey);
+              await selectEntryByIndex(matching[0].idx, { report: true, clearEmptyDates: true, manual: true, apply: true });
+            } else {
+              const prevIdx = lastActiveByTramite.get(tramKey);
+              const restoreIdx = matching.some(m => m.idx === prevIdx)
+                ? prevIdx
+                : matching.some(m => m.idx === active)
+                  ? active
+                  : matching[0].idx;
+              if (restoreIdx !== active) {
+                await selectEntryByIndex(restoreIdx, { report: true, clearEmptyDates: true, manual: true, apply: true });
+              }
+            }
+          }
+        }
+
+        if (pageKind() === "procedure" && isRealTram) {
           const t1 = selectByContext([panelTramite], ["tramites oficinas", "tramite oficinas", "procedimiento"]);
           const t2 = selectByContext([panelTramite], ["tramites policia", "tramite policia"]);
           const chosen = t1 || t2;
@@ -1278,29 +1981,13 @@
 
     info.querySelectorAll("[data-profile]").forEach(rowEl =>
       rowEl.addEventListener("click", async ev => {
-        if (ev.target.closest("[data-delete-profile]") || ev.target.closest(".exas-entry-dates")) return;
+        if (
+          ev.target.closest("[data-delete-profile]") ||
+          ev.target.closest("label.exas-inline-field") ||
+          ev.target.closest("input.exas-inline-input")
+        ) return;
         const idx = Number(rowEl.dataset.profile);
-        active = idx;
-        profile = profiles[active];
-
-        const chosenProv =
-          panelProvince !== "__ALL__" && panelProvince !== "__UNASSIGNED__"
-            ? panelProvince
-            : profileProvinces(profile)[0] || "";
-        const chosenTram =
-          panelTramite !== "__ALL__" && panelTramite !== "__UNASSIGNED__"
-            ? panelTramite
-            : profileTramites(profile)[0] || "";
-
-        if (chosenProv) lastProvince = chosenProv;
-        if (chosenTram) lastTramite = chosenTram;
-
-        await chrome.storage.local.set({
-          activeProfile: active,
-          lastProvince,
-          lastTramite
-        });
-        applyProfile({ report: true, clearEmptyDates: true, manual: true });
+        await selectEntryByIndex(idx, { report: true, clearEmptyDates: true, manual: true, apply: true });
         panelHTML();
       })
     );
@@ -1389,7 +2076,7 @@
   function updateButtonVisibility() {
     const btn = $("exas-v5-btn");
     const panel = $("exas-v5-panel");
-    const show = ["province", "applicant"].includes(pageKind());
+    const show = ["province", "procedure", "applicant"].includes(pageKind());
     if (btn) {
       btn.hidden = !show;
       btn.style.setProperty("display", show ? "inline-flex" : "none", "important");
@@ -1461,7 +2148,7 @@
 #exas-v5-panel .exas-msg{padding:8px 10px!important;border-radius:8px!important;font-size:11.5px!important;margin:6px 0!important;font-weight:700!important}
 #exas-v5-panel .exas-msg.ok{background:linear-gradient(135deg,#ecfdf5,#d1fae5)!important;color:#065f46!important;border:1px solid #6ee7b7!important}
 #exas-v5-panel .exas-msg.err{background:linear-gradient(135deg,#fff1f2,#ffe4e6)!important;color:#9f1239!important;border:1px solid #fda4af!important}
-#exas-v5-panel .exas-entry-row{display:flex!important;align-items:center!important;gap:8px!important;margin:6px 0!important;padding:9px 10px!important;border:1px solid #cbd5e1!important;border-left:3.5px solid #94a3b8!important;border-radius:10px!important;background:#fff!important;cursor:pointer!important;box-shadow:0 1px 3px rgba(15,23,42,.04)!important;transition:all .14s ease!important}
+#exas-v5-panel .exas-entry-row{display:flex!important;align-items:center!important;gap:8px!important;margin:6px 0!important;padding:9px 10px!important;border:1px solid #cbd5e1!important;border-left:3.5px solid #94a3b8!important;border-radius:10px!important;background:#fff!important;cursor:pointer!important;touch-action:manipulation!important;-webkit-tap-highlight-color:rgba(13,148,136,.16)!important;box-shadow:0 1px 3px rgba(15,23,42,.04)!important;transition:all .14s ease!important}
 #exas-v5-panel .exas-entry-row:hover{background:#f0f9ff!important;border-color:#7dd3fc!important;border-left-color:#2563eb!important}
 #exas-v5-panel .exas-entry-row.active{background:linear-gradient(135deg,#eff6ff 0%,#ecfdf5 100%)!important;border-color:#0284c7!important;border-left-color:#0d9488!important;box-shadow:0 3px 10px rgba(2,132,199,.16)!important}
 #exas-v5-panel .exas-entry-radio{width:16px!important;height:16px!important;margin:0!important;flex:0 0 16px!important;accent-color:#0d9488!important;pointer-events:none!important}
@@ -1644,12 +2331,13 @@
     }
   }
 
-  // Respect manual user changes on province and procedure (Trámite) pages so
-  // dropdowns never snap back.
+  // Respect manual user changes on province, procedure (Trámite), and applicant pages so
+  // dropdowns/radios never snap back, and ignore synthetic events fired by the extension.
   document.addEventListener("change", ev => {
+    if (!ev.isTrusted) return;
     const e = ev.target;
     if (!(e instanceof Element) || e.closest("#exas-v5-panel")) return;
-    if (ev.isTrusted && (e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement || e instanceof HTMLSelectElement)) {
+    if (e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement || e instanceof HTMLSelectElement) {
       pausePageForUser(pageKind());
     }
     if (!(e instanceof HTMLSelectElement)) return;
